@@ -6,13 +6,14 @@
 
 #![forbid(unsafe_code)]
 
-use beui::{Button, ButtonSize, ButtonVariant, button, theme};
+use beui::{Button, ButtonSize, ButtonVariant, Switch, button, switch, theme};
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
 
 #[derive(Default)]
 struct State {
     dark: bool,
+    on: bool,
     clicks: u32,
 }
 
@@ -54,6 +55,16 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             ),
         );
 
+    let controls = row()
+        .gap(12.0)
+        .child(switch(
+            Switch::new().checked(s.on),
+            "Warp drive",
+            |s: &mut State, v: bool| s.on = v,
+            &t,
+        ))
+        .child(text(if s.on { "Warp drive: engaged" } else { "Warp drive: off" }).color(t.text_secondary));
+
     col()
         .w_full()
         .h_full()
@@ -63,11 +74,15 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(title)
         .child(subtitle)
         .child(actions)
+        .child(controls)
 }
 
 fn main() {
     rune::run(AppSpec::<State> {
-        scenes: &[("dark", |s: &mut State| s.dark = true)],
+        scenes: &[
+            ("dark", |s: &mut State| s.dark = true),
+            ("on", |s: &mut State| s.on = true),
+        ],
         ..AppSpec::new("beUI Gallery", (560.0, 320.0), State::default, view)
     });
 }

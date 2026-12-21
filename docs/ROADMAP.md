@@ -37,8 +37,8 @@ unlocks the next whole group:
 
 | Component | Rune mapping | Status |
 | --- | --- | --- |
-| Button | builder + hover/press fills + spring | In progress (this scaffold) |
-| Switch | `role("switch")` pattern from `examples/hello` | Planned |
+| Button | builder + hover/press fills + spring | Ported (validated: compile + headless test) |
+| Switch | `role("switch")` pattern from `examples/hello` | Ported (validated: compile + headless test) |
 | Checkbox | `role("checkbox")` + `checked` | Planned |
 | Radio Group | `role("radio")` + keyed group | Planned |
 | Input | `text_input` (see `examples/web-hello`, `examples/todo`) | Planned |

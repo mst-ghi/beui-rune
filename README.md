@@ -14,12 +14,17 @@ Early scaffold. The framework dependency is pinned to Rune's `dev` branch at rev
 `5829e585` (Rune is pre-release and its API moves; bump the rev in the root
 `Cargo.toml` deliberately, not incidentally).
 
+The scaffold is compile- and behavior-validated against that exact rev:
+`cargo check` is clean and `cargo test -p beui` passes 4/4, including headless
+`Runtime` tests that press elements and assert spring travel.
+
 | Layer | State |
 | --- | --- |
-| Workspace, toolchain pin, theme tokens, spring presets | Done |
-| `Button` (4 variants, 3 sizes, disabled, springy press) | First component — pending compile check |
+| Workspace, toolchain pin, theme tokens, spring presets | Done, validated |
+| `Button` (4 variants, 3 sizes, disabled, springy press) | Ported, validated |
+| `Switch` (checked, disabled, springy knob travel) | Ported, validated |
 | Gallery example (window + headless snapshot scenes) | Done |
-| Tier 1 controls (Switch, Checkbox, Input, Badge, Tabs, …) | Planned — see [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| Tier 1 remainder (Checkbox, Input, Badge, Tabs, …) | Planned — see [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 
 ## Quick start
 

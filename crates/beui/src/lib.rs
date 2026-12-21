@@ -21,8 +21,10 @@
 
 pub mod button;
 pub mod motion;
+pub mod switch;
 pub mod theme;
 
 pub use button::{Button, ButtonSize, ButtonVariant, button};
 pub use motion::{BOUNCY, QUICK, SMOOTH, SPRINGY};
+pub use switch::{Switch, switch};
 pub use theme::{BeuiTheme, theme};
