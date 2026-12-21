@@ -99,7 +99,7 @@ impl Button {
 /// ```rust,ignore
 /// button("Save", Button::new(), |s: &mut App| s.dirty = false, &t)
 /// ```
-pub fn button<S>(label: &str, cfg: Button, on_press: impl Fn(&mut S) + 'static, t: &BeuiTheme) -> El {
+pub fn button<S: 'static>(label: &str, cfg: Button, on_press: impl Fn(&mut S) + 'static, t: &BeuiTheme) -> El {
     let (w, h) = cfg.size.dims();
     let (fill, hover, press, label_color) = colors(cfg.variant, cfg.disabled, t);
     let mut b = el()
@@ -146,7 +146,7 @@ mod tests {
         clicks: u32,
     }
 
-    fn view(s: &S, _: &mut Cx<S>) -> El {
+    fn view(_s: &S, _: &mut Cx<S>) -> El {
         let t = crate::theme::theme(false);
         col()
             .w_full()
