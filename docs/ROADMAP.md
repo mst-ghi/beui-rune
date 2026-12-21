@@ -1,0 +1,115 @@
+# Port roadmap: beUI → Rune
+
+Source collection: [beUI components](https://beui.dev/components) — React +
+React Native, Motion, Tailwind, copy-paste.
+Target: [Rune](https://github.com/anomalyco/rune) — Rust, GPU-rendered, pinned
+to `dev` in the root `Cargo.toml`.
+
+Tiers are ordered by the Rune capability each component leans on, so each tier
+unlocks the next whole group:
+
+1. **Tier 1 — primitives**: layout, fills, radii, spring motion.
+2. **Tier 2 — in-flow motion**: per-frame animation ideas (rolling text,
+   marquees, drag reorder, sliders).
+3. **Tier 3 — overlays**: anchors, popups, modals, drawers, sheets.
+4. **Tier 4 — custom rendering**: shaders, canvas/vector drawing, exotic
+   transforms.
+
+## Key Rune API mappings (discovered upstream at rev `5829e585`)
+
+| beUI idea | Rune path |
+| --- | --- |
+| Framer Motion spring | `Spring { duration, bounce }`, `Spring::from_motion`, `motion::SNAPPY` presets |
+| Hover / press styles | `El::hover_fill`, `press_fill`, `hover_border`, `press_border` |
+| Shared-layout / morph transitions | `El::matched`, `El::matched_in_place`, `El::matched_motion` (see `examples/matched`) |
+| Number Animation | rune-kit `RollingText` (see `examples/odometer`) |
+| Frosted surfaces | `El::backdrop_blur` (see `examples/frosted-bar`) |
+| Toast entrances | `Tx::instant()` + timed list (toasts in `examples/matched`) |
+| Shader Background | `El::effect` + wgpu compute pipeline (see `examples/gpu-compute`) |
+| Vector / QR-like drawing | `Shape`, `Path::from_svg`, `canvas` (see `examples/shapes`) |
+| Overlays / popups | overlay APIs (see `examples/overlay-lab`, playground overlay story) |
+| Drag & reorder | `El::on_drag`, `DragItem` (see `examples/drag-out`) |
+| RTL | `El::dir`, `Cx::locale` (see `examples/web-hello`) |
+| Accessibility | `.role/.label/.checked`, `Runtime::accessibility_json` (see `examples/react-port`) |
+| React → Rune idiom reference | upstream `REACT.md` + `examples/react-port` |
+
+## Tier 1 — primitives
+
+| Component | Rune mapping | Status |
+| --- | --- | --- |
+| Button | builder + hover/press fills + spring | In progress (this scaffold) |
+| Switch | `role("switch")` pattern from `examples/hello` | Planned |
+| Checkbox | `role("checkbox")` + `checked` | Planned |
+| Radio Group | `role("radio")` + keyed group | Planned |
+| Input | `text_input` (see `examples/web-hello`, `examples/todo`) | Planned |
+| Select / Combobox / Multi Select | field + overlay list (needs Tier 3 popup anchor) | Planned |
+| Badge / Animated Badge | small `el` + scale spring on value change | Planned |
+| Avatar Group | `row` + overlap offsets | Planned |
+| Animated Breadcrumb | `row` + `El::matched` for the active pill | Planned |
+| Animated Pagination | `row` + shared-layout pill | Planned |
+| Tabs | `row` + `El::matched` indicator | Planned |
+| Card | `el` + `card` tokens + radius | Planned |
+| Animated Alert | conditional keyed child + enter motion | Planned |
+| Animated Collapsible / Bouncy Accordion | height/clip + spring | Planned |
+| Aspect Ratio | ratio-constrained `el` | Planned |
+| Table | rows/cols grid (see also `El::virtual_items`) | Planned |
+| Theme Toggle | switch pattern wired to `tok::theme(dark)` | Planned |
+| Loader | looping motion (`Sequence::repeating`, `El::loop_times`) | Planned |
+| Timeline | `col` + dots + connector fills | Planned |
+
+## Tier 2 — in-flow motion and interaction
+
+| Component | Rune mapping | Status |
+| --- | --- | --- |
+| Number Animation | rune-kit `RollingText` (`examples/odometer`) | Planned |
+| Text Animation | per-char keyed children + staggered springs | Planned |
+| Split-Flap | per-char rotation flip — verify transform support first | Planned |
+| Marquee | `Live` offset loop (see `examples/live-values`) | Planned |
+| Wave Reveal | per-element stagger + spring | Planned |
+| Action Swap | swap keyed children on press with spring | Planned |
+| Animated CTA Buttons | press_motion + scale/offset recipes | Planned |
+| Tilt Card | pointer-driven rotation (verify `El::live_rotation`) | Planned |
+| Animated Toast Stack | timed list + `Tx::instant()` entrances | Planned |
+| Sortable List | `El::on_drag` reorder | Planned |
+| Range Slider | drag + track fill | Planned |
+| Arc Picker | `Shape`/canvas drawing + drag | Planned |
+| Scroll Animation | `El::on_scroll_offset` + `ScrollPos` | Planned |
+| Adaptive Stepper / Expandable Control | state machine + springs | Planned |
+
+## Tier 3 — overlays, anchors, gestures
+
+| Component | Rune mapping | Status |
+| --- | --- | --- |
+| Tooltip | hover + anchored overlay (playground overlay story) | Planned |
+| Popover / Dropdown Menu / Animated Context Menu | anchored popups + focus | Planned |
+| Morphing Modal / Center Morph Modal | `El::matched` geometry flight (`examples/matched`) | Planned |
+| Drawer / Bottom Sheet | edge-anchored panel + spring + scrim | Planned |
+| Image Viewer | overlay + `ImageCache` (`examples/matched` mips scene) | Planned |
+| Color Picker / Animated Color Selector | slider/gesture + swatch overlay | Planned |
+| Date Range Picker | calendar grid + overlay popover | Planned |
+| File Tree | indented keyed list + disclosure springs | Planned |
+| Dock / Preview Rail | hover magnification row | Planned |
+| Bouncy Sidebar / Animated Sidebar | width spring + overlay | Planned |
+| Pull to Refresh | scroll overscroll + spring (mobile-friendly) | Planned |
+| Shared Layout Background | `El::matched_in_place` | Planned |
+| Bookshelf | virtual 3D-ish shelf — feasibility spike | Planned |
+
+## Tier 4 — custom rendering
+
+| Component | Rune mapping | Status |
+| --- | --- | --- |
+| Shader Background | `El::effect` + wgpu compute (`examples/gpu-compute`) | Planned |
+| QR Code | QR matrix crate + `Shape`/canvas rects | Planned |
+| Cylinder Carousel | transforms/perspective spike — needs a feasibility check | Planned |
+| Before After Slider | clipped dual images + drag divider | Planned |
+
+## Working rules
+
+- One component per module, one commit per component, snapshot (`--snap`) added
+  to the gallery scene in the same commit.
+- Every component ships with a `Runtime`-based test (press it, assert the state
+  and the animation travel), mirroring `examples/hello`.
+- Design tokens: any hex value in `theme.rs` must eventually be matched
+  pixel-exact against beUI.dev; until then treat the palette as provisional.
+- After each Rune `dev` bump: `cargo build`, `cargo test -p beui`, re-snapshot
+  all gallery scenes, and fix diffs before porting anything new.

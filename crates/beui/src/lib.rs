@@ -1,0 +1,28 @@
+//! beUI on Rune — the animated component collection from [beUI](https://beui.dev)
+//! rebuilt with [Rune](https://github.com/anomalyco/rune), Anomaly's GPU-rendered
+//! Rust UI framework.
+//!
+//! Same copy-paste philosophy as beUI: components are small functions returning an
+//! [`rune::El`]. Lift them into your `view`, keep what you need, tune the rest.
+//!
+//! ```rust,ignore
+//! fn view(s: &App, _: &mut rune::Cx<App>) -> rune::El {
+//!     let t = beui::theme(s.dark);
+//!     rune::col().center().child(
+//!         beui::button("Save", beui::Button::new(), |s: &mut App| s.dirty = false, &t),
+//!     )
+//! }
+//! ```
+//!
+//! Rune debug builds ship a headless CLI, so every component can be snapshotted
+//! without opening a window: `cargo run -p gallery -- --snap target/gallery.png`.
+
+#![forbid(unsafe_code)]
+
+pub mod button;
+pub mod motion;
+pub mod theme;
+
+pub use button::{Button, ButtonSize, ButtonVariant, button};
+pub use motion::{BOUNCY, QUICK, SMOOTH, SPRINGY};
+pub use theme::{BeuiTheme, theme};

@@ -1,0 +1,10 @@
+[package]
+name = "gallery"
+description = "beUI on Rune — component gallery."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+beui = { workspace = true }
+rune = { workspace = true, default-features = true }

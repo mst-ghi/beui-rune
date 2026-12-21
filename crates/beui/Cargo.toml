@@ -1,0 +1,9 @@
+[package]
+name = "beui"
+description = "beUI's animated component collection, rebuilt on the Rune UI framework."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rune = { workspace = true, default-features = true }
