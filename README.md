@@ -15,7 +15,7 @@ Early scaffold. The framework dependency is pinned to Rune's `dev` branch at rev
 `Cargo.toml` deliberately, not incidentally).
 
 The scaffold is compile- and behavior-validated against that exact rev:
-`cargo check` is clean and `cargo test -p beui` passes 4/4, including headless
+`cargo check` is clean and `cargo test -p beui` passes 5/5, including headless
 `Runtime` tests that press elements and assert spring travel.
 
 | Layer | State |
@@ -23,8 +23,9 @@ The scaffold is compile- and behavior-validated against that exact rev:
 | Workspace, toolchain pin, theme tokens, spring presets | Done, validated |
 | `Button` (4 variants, 3 sizes, disabled, springy press) | Ported, validated |
 | `Switch` (checked, disabled, springy knob travel) | Ported, validated |
+| `Checkbox` (accent fill, popping two-stroke check mark) | Ported, validated |
 | Gallery example (window + headless snapshot scenes) | Done |
-| Tier 1 remainder (Checkbox, Input, Badge, Tabs, …) | Planned — see [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| Tier 1 remainder (Input, Badge, Tabs, …) | Planned — see [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 
 ## Quick start
 
@@ -51,7 +52,9 @@ cargo test -p beui
 crates/beui        the component collection
   src/theme.rs     beUI tokens layered on Rune's theme
   src/motion.rs    spring presets mapped from Framer Motion
-  src/button.rs    first ported component
+  src/button.rs    button: 4 variants, 3 sizes, disabled state
+  src/switch.rs    switch: springy knob travel
+  src/checkbox.rs  checkbox: popping two-stroke check mark
 examples/gallery   demo app: window + headless scenes
 docs/ROADMAP.md    component-by-component port plan with Rune API mappings
 ```

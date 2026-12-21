@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use beui::{Button, ButtonSize, ButtonVariant, Switch, button, switch, theme};
+use beui::{Button, ButtonSize, ButtonVariant, Checkbox, Switch, button, checkbox, switch, theme};
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
 
@@ -14,6 +14,7 @@ use rune::{AppSpec, Cx, El, col, row, text};
 struct State {
     dark: bool,
     on: bool,
+    done: bool,
     clicks: u32,
 }
 
@@ -56,14 +57,21 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         );
 
     let controls = row()
-        .gap(12.0)
+        .gap(20.0)
         .child(switch(
             Switch::new().checked(s.on),
             "Warp drive",
             |s: &mut State, v: bool| s.on = v,
             &t,
         ))
-        .child(text(if s.on { "Warp drive: engaged" } else { "Warp drive: off" }).color(t.text_secondary));
+        .child(text(if s.on { "Warp drive: engaged" } else { "Warp drive: off" }).color(t.text_secondary))
+        .child(checkbox(
+            Checkbox::new().checked(s.done),
+            "Ship it",
+            |s: &mut State, v: bool| s.done = v,
+            &t,
+        ))
+        .child(text(if s.done { "Task done" } else { "Task open" }).color(t.text_secondary));
 
     col()
         .w_full()
@@ -82,6 +90,7 @@ fn main() {
         scenes: &[
             ("dark", |s: &mut State| s.dark = true),
             ("on", |s: &mut State| s.on = true),
+            ("done", |s: &mut State| s.done = true),
         ],
         ..AppSpec::new("beUI Gallery", (560.0, 320.0), State::default, view)
     });

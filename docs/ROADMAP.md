@@ -39,7 +39,7 @@ unlocks the next whole group:
 | --- | --- | --- |
 | Button | builder + hover/press fills + spring | Ported (validated: compile + headless test) |
 | Switch | `role("switch")` pattern from `examples/hello` | Ported (validated: compile + headless test) |
-| Checkbox | `role("checkbox")` + `checked` | Planned |
+| Checkbox | `role("checkbox")` + `checked` | Ported (validated: compile + headless test) |
 | Radio Group | `role("radio")` + keyed group | Planned |
 | Input | `text_input` (see `examples/web-hello`, `examples/todo`) | Planned |
 | Select / Combobox / Multi Select | field + overlay list (needs Tier 3 popup anchor) | Planned |
