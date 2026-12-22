@@ -87,39 +87,40 @@ pub fn radio_group<S: 'static>(
         } else {
             t.control_off
         };
-        let mut row = el().key(format!("radio-{i}"))
-            .role("radio")
-            .label(option.as_str())
-            .checked(i == sel)
-            .radius(9.0)
-            .py(3.0)
-            .px(2.0)
-            .gap(10.0)
-            .center_y()
-            .child(
-                el().key(format!("circle-{i}"))
-                    .size(18.0, 18.0)
-                    .radius(9.0)
-                    .fill(t.card)
-                    .border(1.5, border)
-                    .motion(cfg.spring)
-                    .child(
-                        el().key(format!("dot-{i}"))
-                            .size(8.0, 8.0)
-                            .radius(4.0)
-                            .fill(t.accent)
-                            .scale(if i == sel { 1.0 } else { 0.0 })
-                            .scale_motion(cfg.spring)
-                            .absolute(5.0, 5.0),
-                    ),
-            )
-            .child(text(option.as_str()).font(type_::LABEL).color(
-                if cfg.disabled || i != sel {
-                    t.text_secondary
-                } else {
-                    t.text
-                },
-            ));
+        let mut row =
+            el().key(format!("radio-{i}"))
+                .role("radio")
+                .label(option.as_str())
+                .checked(i == sel)
+                .radius(9.0)
+                .py(3.0)
+                .px(2.0)
+                .gap(10.0)
+                .center_y()
+                .child(
+                    el().key(format!("circle-{i}"))
+                        .size(18.0, 18.0)
+                        .radius(9.0)
+                        .fill(t.card)
+                        .border(1.5, border)
+                        .motion(cfg.spring)
+                        .child(
+                            el().key(format!("dot-{i}"))
+                                .size(8.0, 8.0)
+                                .radius(4.0)
+                                .fill(t.accent)
+                                .scale(if i == sel { 1.0 } else { 0.0 })
+                                .scale_motion(cfg.spring)
+                                .absolute(5.0, 5.0),
+                        ),
+                )
+                .child(text(option.as_str()).font(type_::LABEL).color(
+                    if cfg.disabled || i != sel {
+                        t.text_secondary
+                    } else {
+                        t.text
+                    },
+                ));
         if !cfg.disabled {
             let cb = Rc::clone(&on_change);
             row = row
