@@ -28,6 +28,7 @@ pub mod input;
 pub mod motion;
 pub mod radio;
 pub mod switch;
+pub mod tabs;
 pub mod theme;
 
 pub use avatar::{Avatar, AvatarGroup, avatar_group};
@@ -42,4 +43,5 @@ pub use input::{Input, input};
 pub use motion::{BOUNCY, QUICK, SMOOTH, SPRINGY};
 pub use radio::{RadioGroup, radio_group};
 pub use switch::{Switch, switch};
+pub use tabs::{Tabs, tabs};
 pub use theme::{BeuiTheme, theme};
