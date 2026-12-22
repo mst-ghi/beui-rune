@@ -43,7 +43,7 @@ unlocks the next whole group:
 | Radio Group | `role("radio")` + keyed group | Ported (validated: compile + headless test) |
 | Input | `text_input` (see `examples/web-hello`, `examples/todo`) | Planned |
 | Select / Combobox / Multi Select | field + overlay list (needs Tier 3 popup anchor) | Planned |
-| Badge / Animated Badge | small `el` + scale spring on value change | Planned |
+| Badge / Animated Badge | small `el` + scale spring on value change | Ported (validated: compile + headless test) |
 | Avatar Group | `row` + overlap offsets | Planned |
 | Animated Breadcrumb | `row` + `El::matched` for the active pill | Planned |
 | Animated Pagination | `row` + shared-layout pill | Planned |

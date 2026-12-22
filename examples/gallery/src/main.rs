@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use beui::{Button, ButtonSize, ButtonVariant, Checkbox, RadioGroup, Switch, button, checkbox, radio_group, switch, theme};
+use beui::{Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Checkbox, RadioGroup, Switch, badge, button, checkbox, radio_group, switch, theme};
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
 
@@ -16,6 +16,7 @@ struct State {
     on: bool,
     done: bool,
     pick: usize,
+    errors: u32,
     clicks: u32,
 }
 
@@ -32,6 +33,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     let actions = row()
         .gap(12.0)
         .child(button("Primary", Button::new(), |s: &mut State| s.clicks += 1, &t))
+        .child(button("Fail", Button::new().variant(ButtonVariant::Danger), |s: &mut State| s.errors += 1, &t))
         .child(
             button(
                 "Secondary",
@@ -75,11 +77,21 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         ))
         .child(text(if s.done { "Task done" } else { "Task open" }).color(t.text_secondary));
 
-    let prefs = row().gap(24.0).child(radio_group(
-        RadioGroup::new().options(["Email", "SMS", "Push"]).selected(s.pick),
-        |s: &mut State, i: usize| s.pick = i,
-        &t,
-    ));
+    let prefs = row()
+        .gap(24.0)
+        .center_y()
+        .child(radio_group(
+            RadioGroup::new().options(["Email", "SMS", "Push"]).selected(s.pick),
+            |s: &mut State, i: usize| s.pick = i,
+            &t,
+        ))
+        .child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .child(badge(Badge::new("Beta").dot(true).variant(BadgeVariant::Neutral), &t))
+                .child(badge(Badge::new(format!("{} errors", s.errors)), &t)),
+        );
 
     col()
         .w_full()

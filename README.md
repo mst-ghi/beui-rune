@@ -15,7 +15,7 @@ Early scaffold. The framework dependency is pinned to Rune's `dev` branch at rev
 `Cargo.toml` deliberately, not incidentally).
 
 The scaffold is compile- and behavior-validated against that exact rev:
-`cargo check` is clean and `cargo test -p beui` passes 6/6, including headless
+`cargo check` is clean and `cargo test -p beui` passes 7/7, including headless
 `Runtime` tests that press elements and assert spring travel.
 
 | Layer | State |
@@ -25,8 +25,9 @@ The scaffold is compile- and behavior-validated against that exact rev:
 | `Switch` (checked, disabled, springy knob travel) | Ported, validated |
 | `Checkbox` (accent fill, popping two-stroke check mark) | Ported, validated |
 | `Radio Group` (per-option circles, dot pop, a11y rows) | Ported, validated |
+| `Badge` (variants, status dot, width springs on label change) | Ported, validated |
 | Gallery example (window + headless snapshot scenes) | Done |
-| Tier 1 remainder (Input, Badge, Tabs, …) | Planned — see [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| Tier 1 remainder (Input, Tabs, …) | Planned — see [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 
 ## Quick start
 
@@ -57,6 +58,7 @@ crates/beui        the component collection
   src/switch.rs    switch: springy knob travel
   src/checkbox.rs  checkbox: popping two-stroke check mark
   src/radio.rs     radio group: per-option dot pop
+  src/badge.rs     badge: width springs on label change
 examples/gallery   demo app: window + headless scenes
 docs/ROADMAP.md    component-by-component port plan with Rune API mappings
 ```
