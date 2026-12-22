@@ -99,7 +99,12 @@ impl Button {
 /// ```rust,ignore
 /// button("Save", Button::new(), |s: &mut App| s.dirty = false, &t)
 /// ```
-pub fn button<S: 'static>(label: &str, cfg: Button, on_press: impl Fn(&mut S) + 'static, t: &BeuiTheme) -> El {
+pub fn button<S: 'static>(
+    label: &str,
+    cfg: Button,
+    on_press: impl Fn(&mut S) + 'static,
+    t: &BeuiTheme,
+) -> El {
     let (w, h) = cfg.size.dims();
     let (fill, hover, press, label_color) = colors(cfg.variant, cfg.disabled, t);
     let mut b = el()
@@ -125,7 +130,12 @@ pub fn button<S: 'static>(label: &str, cfg: Button, on_press: impl Fn(&mut S) + 
 /// Resolves the (fill, hover, press, label) color tuple for a variant.
 fn colors(variant: ButtonVariant, disabled: bool, t: &BeuiTheme) -> (Color, Color, Color, Color) {
     if disabled {
-        return (t.control_off, t.control_off, t.control_off, t.text_secondary);
+        return (
+            t.control_off,
+            t.control_off,
+            t.control_off,
+            t.text_secondary,
+        );
     }
     match variant {
         ButtonVariant::Primary => (t.accent, t.accent_hover, t.accent_press, t.on_accent),
@@ -154,12 +164,20 @@ mod tests {
             .center()
             .gap(16.0)
             .fill(t.bg)
-            .child(button("Click", Button::new(), |s: &mut S| s.clicks += 1, &t))
+            .child(button(
+                "Click",
+                Button::new(),
+                |s: &mut S| s.clicks += 1,
+                &t,
+            ))
     }
 
     #[test]
     fn a_press_counts_and_the_spring_travels() {
-        let env = Env { system_dark: false, scale: 2.0 };
+        let env = Env {
+            system_dark: false,
+            scale: 2.0,
+        };
         let mut rt = Runtime::new(S::default(), view, (320.0, 200.0), env);
         rt.frame(0.0);
         let (x, y) = rt.find("button").unwrap();

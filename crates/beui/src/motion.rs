@@ -33,7 +33,10 @@ mod tests {
             ("SMOOTH", SMOOTH),
         ] {
             assert!(s.duration > 0.0, "{name} duration must be positive");
-            assert!((-1.0..1.0).contains(&s.bounce), "{name} bounce out of range");
+            assert!(
+                (-1.0..1.0).contains(&s.bounce),
+                "{name} bounce out of range"
+            );
         }
     }
 }

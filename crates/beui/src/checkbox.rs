@@ -64,7 +64,12 @@ impl Checkbox {
 /// ```rust,ignore
 /// checkbox(Checkbox::new().checked(s.done), "Ship it", |s: &mut App, v: bool| s.done = v, &t)
 /// ```
-pub fn checkbox<S: 'static>(cfg: Checkbox, label: &str, on_change: impl Fn(&mut S, bool) + 'static, t: &BeuiTheme) -> El {
+pub fn checkbox<S: 'static>(
+    cfg: Checkbox,
+    label: &str,
+    on_change: impl Fn(&mut S, bool) + 'static,
+    t: &BeuiTheme,
+) -> El {
     let (size, radius) = (20.0, 6.0);
     let (fill, hover, press, border, mark) = colors(cfg.checked, cfg.disabled, t);
     let new_value = !cfg.checked;
@@ -82,13 +87,24 @@ pub fn checkbox<S: 'static>(cfg: Checkbox, label: &str, on_change: impl Fn(&mut 
         .hover_fill(hover)
         .press_fill(press)
         .child(
-            el()
-                .key("check")
+            el().key("check")
                 .size(size, size)
                 .scale(if cfg.checked { 1.0 } else { 0.0 })
                 .scale_motion(cfg.spring)
-                .child(mark_bar(5.0, std::f32::consts::FRAC_PI_4, 4.25, 11.15, mark))
-                .child(mark_bar(9.2, -std::f32::consts::FRAC_PI_4, 7.15, 9.65, mark)),
+                .child(mark_bar(
+                    5.0,
+                    std::f32::consts::FRAC_PI_4,
+                    4.25,
+                    11.15,
+                    mark,
+                ))
+                .child(mark_bar(
+                    9.2,
+                    -std::f32::consts::FRAC_PI_4,
+                    7.15,
+                    9.65,
+                    mark,
+                )),
         );
     if cfg.disabled {
         box_el
@@ -99,8 +115,7 @@ pub fn checkbox<S: 'static>(cfg: Checkbox, label: &str, on_change: impl Fn(&mut 
 
 /// One rounded stroke of the check mark, rotated about its own centre.
 fn mark_bar(len: f32, angle: f32, x: f32, y: f32, color: rune::Color) -> El {
-    el()
-        .size(len, MARK_THICKNESS)
+    el().size(len, MARK_THICKNESS)
         .radius(MARK_THICKNESS / 2.0)
         .fill(color)
         .rotate(angle)
@@ -108,11 +123,33 @@ fn mark_bar(len: f32, angle: f32, x: f32, y: f32, color: rune::Color) -> El {
 }
 
 /// Resolves (fill, hover, press, border, mark) for the current state.
-fn colors(checked: bool, disabled: bool, t: &BeuiTheme) -> (rune::Color, rune::Color, rune::Color, rune::Color, rune::Color) {
+fn colors(
+    checked: bool,
+    disabled: bool,
+    t: &BeuiTheme,
+) -> (
+    rune::Color,
+    rune::Color,
+    rune::Color,
+    rune::Color,
+    rune::Color,
+) {
     if disabled {
-        (t.control_track, t.control_track, t.control_track, t.separator, t.text_secondary)
+        (
+            t.control_track,
+            t.control_track,
+            t.control_track,
+            t.separator,
+            t.text_secondary,
+        )
     } else if checked {
-        (t.accent, t.accent_hover, t.accent_press, t.accent, t.on_accent)
+        (
+            t.accent,
+            t.accent_hover,
+            t.accent_press,
+            t.accent,
+            t.on_accent,
+        )
     } else {
         (t.card, t.hover, t.press, t.control_off, t.on_accent)
     }
@@ -147,7 +184,10 @@ mod tests {
 
     #[test]
     fn a_tap_checks_the_box_and_the_mark_pops_in() {
-        let env = Env { system_dark: false, scale: 2.0 };
+        let env = Env {
+            system_dark: false,
+            scale: 2.0,
+        };
         let mut rt = Runtime::new(S::default(), view, (320.0, 200.0), env);
         rt.frame(0.0);
         let mark_w = |rt: &Runtime<S>| rt.presented("check").map(|r| r.0[2]).unwrap_or(0.0);
@@ -165,7 +205,10 @@ mod tests {
             rt.frame(1.0 / 60.0);
         }
         let after = mark_w(&rt);
-        assert!(before < mid && mid < after, "the mark pops in: {before} → {mid} → {after}");
+        assert!(
+            before < mid && mid < after,
+            "the mark pops in: {before} → {mid} → {after}"
+        );
         assert!(after > 8.0, "the mark ends visible: {after}");
     }
 }

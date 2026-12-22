@@ -59,7 +59,12 @@ impl Switch {
 /// ```rust,ignore
 /// switch(Switch::new().checked(s.dark), "Dark mode", |s: &mut App, v: bool| s.dark = v, &t)
 /// ```
-pub fn switch<S: 'static>(cfg: Switch, label: &str, on_toggle: impl Fn(&mut S, bool) + 'static, t: &BeuiTheme) -> El {
+pub fn switch<S: 'static>(
+    cfg: Switch,
+    label: &str,
+    on_toggle: impl Fn(&mut S, bool) + 'static,
+    t: &BeuiTheme,
+) -> El {
     let (w, h) = (38.0, 22.0);
     let knob = 18.0;
     let inset = 2.0;
@@ -83,8 +88,7 @@ pub fn switch<S: 'static>(cfg: Switch, label: &str, on_toggle: impl Fn(&mut S, b
         .fill(fill)
         .motion(cfg.spring)
         .child(
-            el()
-                .key("knob")
+            el().key("knob")
                 .size(knob, knob)
                 .radius(knob / 2.0)
                 .fill(t.knob)
@@ -125,7 +129,10 @@ mod tests {
 
     #[test]
     fn a_tap_flips_the_switch_and_the_knob_springs_across() {
-        let env = Env { system_dark: false, scale: 2.0 };
+        let env = Env {
+            system_dark: false,
+            scale: 2.0,
+        };
         let mut rt = Runtime::new(S::default(), view, (320.0, 200.0), env);
         rt.frame(0.0);
         let knob_x = |rt: &Runtime<S>| rt.presented("knob").unwrap().0[0];
@@ -143,7 +150,10 @@ mod tests {
             rt.frame(1.0 / 60.0);
         }
         let on = knob_x(&rt);
-        assert!(off < mid && mid < on, "the knob travels: {off} → {mid} → {on}");
+        assert!(
+            off < mid && mid < on,
+            "the knob travels: {off} → {mid} → {on}"
+        );
         assert!((on - off - 16.0).abs() < 0.01, "and lands 16 points over");
     }
 }

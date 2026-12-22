@@ -4,8 +4,8 @@
 //! animates its own layout on beUI's spring, so a label that gets longer —
 //! "9" → "10" on a counter — grows the pill instead of snapping it wider.
 
-use rune::{El, Spring, el, text};
 use rune::tok::type_;
+use rune::{El, Spring, el, text};
 
 use crate::motion;
 use crate::theme::BeuiTheme;
@@ -70,8 +70,7 @@ impl Badge {
 /// ```
 pub fn badge(cfg: Badge, t: &BeuiTheme) -> El {
     let (fill, text_color, dot_color) = colors(cfg.variant, t);
-    el()
-        .key("badge")
+    el().key("badge")
         .role("status")
         .radius(11.0)
         .py(3.0)
@@ -118,14 +117,21 @@ mod tests {
             .fill(t.bg)
             .child(button("Add", Button::new(), |s: &mut S| s.count += 1, &t))
             .child(badge(
-                Badge::new(if s.count == 0 { "9".to_string() } else { format!("{}", 9 + s.count) }),
+                Badge::new(if s.count == 0 {
+                    "9".to_string()
+                } else {
+                    format!("{}", 9 + s.count)
+                }),
                 &t,
             ))
     }
 
     #[test]
     fn a_count_change_springs_the_pill_wider() {
-        let env = Env { system_dark: false, scale: 2.0 };
+        let env = Env {
+            system_dark: false,
+            scale: 2.0,
+        };
         let mut rt = Runtime::new(S::default(), view, (320.0, 200.0), env);
         rt.frame(0.0);
         let pill_w = |rt: &Runtime<S>| rt.presented("badge").unwrap().0[2];
@@ -142,7 +148,10 @@ mod tests {
             rt.frame(1.0 / 60.0);
         }
         let after = pill_w(&rt);
-        assert!(before < mid && mid < after, "the pill grows smoothly: {before} → {mid} → {after}");
+        assert!(
+            before < mid && mid < after,
+            "the pill grows smoothly: {before} → {mid} → {after}"
+        );
         assert!(after > before, "and lands wider: {before} → {after}");
     }
 }

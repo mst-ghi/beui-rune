@@ -6,8 +6,8 @@
 
 use std::rc::Rc;
 
-use rune::{El, Spring, el, text};
 use rune::tok::type_;
+use rune::{El, Spring, el, text};
 
 use crate::motion;
 use crate::theme::BeuiTheme;
@@ -70,7 +70,11 @@ impl RadioGroup {
 /// ```rust,ignore
 /// radio_group(RadioGroup::new().options(["Email", "SMS"]).selected(s.pick), |s: &mut App, i: usize| s.pick = i, &t)
 /// ```
-pub fn radio_group<S: 'static>(cfg: RadioGroup, on_change: impl Fn(&mut S, usize) + 'static, t: &BeuiTheme) -> El {
+pub fn radio_group<S: 'static>(
+    cfg: RadioGroup,
+    on_change: impl Fn(&mut S, usize) + 'static,
+    t: &BeuiTheme,
+) -> El {
     let n = cfg.options.len();
     let sel = if n > 0 { cfg.selected.min(n - 1) } else { 0 };
     let on_change = Rc::new(on_change);
@@ -83,8 +87,7 @@ pub fn radio_group<S: 'static>(cfg: RadioGroup, on_change: impl Fn(&mut S, usize
         } else {
             t.control_off
         };
-        let mut row = el()
-            .key(format!("radio-{i}"))
+        let mut row = el().key(format!("radio-{i}"))
             .role("radio")
             .label(option.as_str())
             .checked(i == sel)
@@ -94,16 +97,14 @@ pub fn radio_group<S: 'static>(cfg: RadioGroup, on_change: impl Fn(&mut S, usize
             .gap(10.0)
             .center_y()
             .child(
-                el()
-                    .key(format!("circle-{i}"))
+                el().key(format!("circle-{i}"))
                     .size(18.0, 18.0)
                     .radius(9.0)
                     .fill(t.card)
                     .border(1.5, border)
                     .motion(cfg.spring)
                     .child(
-                        el()
-                            .key(format!("dot-{i}"))
+                        el().key(format!("dot-{i}"))
                             .size(8.0, 8.0)
                             .radius(4.0)
                             .fill(t.accent)
@@ -112,13 +113,13 @@ pub fn radio_group<S: 'static>(cfg: RadioGroup, on_change: impl Fn(&mut S, usize
                             .absolute(5.0, 5.0),
                     ),
             )
-            .child(
-                text(option.as_str()).font(type_::LABEL).color(if cfg.disabled || i != sel {
+            .child(text(option.as_str()).font(type_::LABEL).color(
+                if cfg.disabled || i != sel {
                     t.text_secondary
                 } else {
                     t.text
-                }),
-            );
+                },
+            ));
         if !cfg.disabled {
             let cb = Rc::clone(&on_change);
             row = row
@@ -151,7 +152,9 @@ mod tests {
             .gap(16.0)
             .fill(t.bg)
             .child(radio_group(
-                RadioGroup::new().options(["Email", "SMS", "Push"]).selected(s.pick),
+                RadioGroup::new()
+                    .options(["Email", "SMS", "Push"])
+                    .selected(s.pick),
                 |s: &mut S, i: usize| s.pick = i,
                 &t,
             ))
@@ -159,7 +162,10 @@ mod tests {
 
     #[test]
     fn a_tap_moves_the_selection_and_the_dot_pops_in() {
-        let env = Env { system_dark: false, scale: 2.0 };
+        let env = Env {
+            system_dark: false,
+            scale: 2.0,
+        };
         let mut rt = Runtime::new(S::default(), view, (320.0, 200.0), env);
         rt.frame(0.0);
         let dot_w = |rt: &Runtime<S>, key: &str| rt.presented(key).map(|r| r.0[2]).unwrap_or(0.0);
@@ -179,11 +185,17 @@ mod tests {
         }
         let old_after = dot_w(&rt, "dot-0");
         let new_after = dot_w(&rt, "dot-2");
-        assert!(old_after < old_before, "the old dot collapses: {old_before} → {old_after}");
+        assert!(
+            old_after < old_before,
+            "the old dot collapses: {old_before} → {old_after}"
+        );
         assert!(
             new_before < new_mid && new_mid < new_after,
             "the new dot pops in: {new_before} → {new_mid} → {new_after}"
         );
-        assert!((new_after - 8.0).abs() < 0.01, "and lands 8 points wide: {new_after}");
+        assert!(
+            (new_after - 8.0).abs() < 0.01,
+            "and lands 8 points wide: {new_after}"
+        );
     }
 }
