@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use beui::{Button, ButtonSize, ButtonVariant, Checkbox, Switch, button, checkbox, switch, theme};
+use beui::{Button, ButtonSize, ButtonVariant, Checkbox, RadioGroup, Switch, button, checkbox, radio_group, switch, theme};
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
 
@@ -15,6 +15,7 @@ struct State {
     dark: bool,
     on: bool,
     done: bool,
+    pick: usize,
     clicks: u32,
 }
 
@@ -22,7 +23,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     let t = theme(s.dark);
     let title = text("beUI on Rune").font(type_::TITLE).color(t.text);
     let subtitle = text(if s.clicks == 0 {
-        "First port: the button. Press one."
+        "Buttons, switch, checkbox, radio — press something."
     } else {
         "Springs intact — the port is live."
     })
@@ -58,6 +59,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 
     let controls = row()
         .gap(20.0)
+        .center_y()
         .child(switch(
             Switch::new().checked(s.on),
             "Warp drive",
@@ -73,6 +75,12 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         ))
         .child(text(if s.done { "Task done" } else { "Task open" }).color(t.text_secondary));
 
+    let prefs = row().gap(24.0).child(radio_group(
+        RadioGroup::new().options(["Email", "SMS", "Push"]).selected(s.pick),
+        |s: &mut State, i: usize| s.pick = i,
+        &t,
+    ));
+
     col()
         .w_full()
         .h_full()
@@ -83,6 +91,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(subtitle)
         .child(actions)
         .child(controls)
+        .child(prefs)
 }
 
 fn main() {
@@ -91,7 +100,8 @@ fn main() {
             ("dark", |s: &mut State| s.dark = true),
             ("on", |s: &mut State| s.on = true),
             ("done", |s: &mut State| s.done = true),
+            ("radio", |s: &mut State| s.pick = 2),
         ],
-        ..AppSpec::new("beUI Gallery", (560.0, 320.0), State::default, view)
+        ..AppSpec::new("beUI Gallery", (640.0, 400.0), State::default, view)
     });
 }
