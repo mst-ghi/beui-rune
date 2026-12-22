@@ -54,7 +54,7 @@ unlocks the next whole group:
 | Aspect Ratio | ratio-constrained `el` | Planned |
 | Table | rows/cols grid (see also `El::virtual_items`) | Planned |
 | Theme Toggle | switch pattern wired to `tok::theme(dark)` | Planned |
-| Loader | looping motion (`Sequence::repeating`, `El::loop_times`) | Planned |
+| Loader | looping motion (`LoopSpec::sequence`/`rotation`, spec period scaling for `speed`) | Ported (validated: compile + headless test) |
 | Timeline | `col` + dots + connector fills | Planned |
 
 ## Tier 2 — in-flow motion and interaction

@@ -8,9 +8,9 @@
 
 use beui::{
     Avatar, AvatarGroup, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, CardFooter,
-    CardHeader, CardSize, CardVariant, Checkbox, Input, RadioGroup, Switch, Tabs, avatar_group,
-    badge, button, card, card_footer, card_header, checkbox, input, radio_group, switch, tabs,
-    theme,
+    CardHeader, CardSize, CardVariant, Checkbox, Input, Loader, LoaderVariant, RadioGroup, Switch,
+    Tabs, avatar_group, badge, button, card, card_footer, card_header, checkbox, input, loader,
+    radio_group, switch, tabs, theme,
 };
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
@@ -195,6 +195,25 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         ))
         .child(text(format!("Deck: {}", DECK[s.tab.min(DECK.len() - 1)])).color(t.text_secondary));
 
+    let loaders = row()
+        .gap(16.0)
+        .center_y()
+        .child(loader(Loader::new(), &t))
+        .child(loader(Loader::new().variant(LoaderVariant::Dots), &t))
+        .child(loader(Loader::new().variant(LoaderVariant::Bars), &t))
+        .child(loader(
+            Loader::new().variant(LoaderVariant::DotMatrix).size(28.0),
+            &t,
+        ))
+        .child(loader(Loader::new().variant(LoaderVariant::Comet), &t))
+        .child(loader(Loader::new().variant(LoaderVariant::Helix), &t))
+        .child(loader(Loader::new().variant(LoaderVariant::Newton), &t))
+        .child(loader(
+            Loader::new().variant(LoaderVariant::Dither).size(24.0),
+            &t,
+        ))
+        .child(loader(Loader::new().color(t.accent).size(40.0), &t));
+
     let cards = row()
         .gap(16.0)
         .child(
@@ -270,6 +289,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(prefs)
         .child(crew)
         .child(deck)
+        .child(loaders)
         .child(cards)
 }
 
@@ -292,6 +312,6 @@ fn main() {
             ("tab", |s: &mut State| s.tab = 2),
             ("picked", |s: &mut State| s.picked = true),
         ],
-        ..AppSpec::new("beUI Gallery", (640.0, 640.0), State::default, view)
+        ..AppSpec::new("beUI Gallery", (640.0, 696.0), State::default, view)
     });
 }

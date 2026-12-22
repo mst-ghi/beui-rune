@@ -25,6 +25,7 @@ pub mod button;
 pub mod card;
 pub mod checkbox;
 pub mod input;
+pub mod loader;
 pub mod motion;
 pub mod radio;
 pub mod switch;
@@ -40,6 +41,7 @@ pub use card::{
 };
 pub use checkbox::{Checkbox, checkbox};
 pub use input::{Input, input};
+pub use loader::{Loader, LoaderVariant, loader};
 pub use motion::{BOUNCY, QUICK, SMOOTH, SPRINGY};
 pub use radio::{RadioGroup, radio_group};
 pub use switch::{Switch, switch};
