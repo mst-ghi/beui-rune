@@ -22,6 +22,7 @@
 pub mod badge;
 pub mod button;
 pub mod checkbox;
+pub mod input;
 pub mod motion;
 pub mod radio;
 pub mod switch;
@@ -30,6 +31,7 @@ pub mod theme;
 pub use badge::{Badge, BadgeVariant, badge};
 pub use button::{Button, ButtonSize, ButtonVariant, button};
 pub use checkbox::{Checkbox, checkbox};
+pub use input::{Input, input};
 pub use motion::{BOUNCY, QUICK, SMOOTH, SPRINGY};
 pub use radio::{RadioGroup, radio_group};
 pub use switch::{Switch, switch};
