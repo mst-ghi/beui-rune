@@ -15,7 +15,7 @@ Early scaffold. The framework dependency is pinned to Rune's `dev` branch at rev
 `Cargo.toml` deliberately, not incidentally).
 
 The scaffold is compile- and behavior-validated against that exact rev:
-`cargo check` is clean and `cargo test -p beui` passes 9/9, including headless
+`cargo check` is clean and `cargo test -p beui` passes 12/12, including headless
 `Runtime` tests that press elements and assert spring travel.
 
 | Layer | State |
@@ -27,6 +27,7 @@ The scaffold is compile- and behavior-validated against that exact rev:
 | `Radio Group` (per-option circles, dot pop, a11y rows) | Ported, validated |
 | `Badge` (variants, status dot, width springs on label change) | Ported, validated |
 | `Input` (focus-within ring, invalid danger border, disabled dim) | Ported, validated |
+| `Avatar Group` (overlap stack, hover pop + paint-order lift, +N chip) | Ported, validated |
 | Gallery example (window + headless snapshot scenes) | Done |
 | Tier 1 remainder (Tabs, Card, Theme Toggle, …) | Planned — see [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 
@@ -61,6 +62,7 @@ crates/beui        the component collection
   src/radio.rs     radio group: per-option dot pop
   src/badge.rs     badge: width springs on label change
   src/input.rs     input: focus-within ring, controlled TextEdit binding
+  src/avatar.rs    avatar group: overlap stack, hover pop, +N overflow chip
 examples/gallery   demo app: window + headless scenes
 docs/ROADMAP.md    component-by-component port plan with Rune API mappings
 ```

@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use beui::{
-    Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Checkbox, Input, RadioGroup, Switch,
-    badge, button, checkbox, input, radio_group, switch, theme,
+    Avatar, AvatarGroup, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Checkbox, Input,
+    RadioGroup, Switch, avatar_group, badge, button, checkbox, input, radio_group, switch, theme,
 };
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
@@ -25,6 +25,7 @@ struct State {
     invite: rune::TextEdit,
     locked: rune::TextEdit,
     touched: bool,
+    hovered_avatar: Option<usize>,
 }
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
@@ -153,6 +154,31 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 .child(badge(Badge::new(format!("{} errors", s.errors)), &t)),
         );
 
+    let crew = row()
+        .gap(12.0)
+        .center_y()
+        .child(avatar_group(
+            AvatarGroup::new([
+                Avatar::new("AB"),
+                Avatar::new("CD").hue(1),
+                Avatar::new("EF").hue(2),
+                Avatar::new("GH").hue(3),
+                Avatar::new("IJ").hue(4),
+                Avatar::new("KL").hue(5),
+            ]),
+            s.hovered_avatar,
+            |s: &mut State, i: Option<usize>| s.hovered_avatar = i,
+            &t,
+        ))
+        .child(
+            text(if s.hovered_avatar.is_some() {
+                "Hovering — popped over the stack"
+            } else {
+                "Hover a face — it pops over the stack"
+            })
+            .color(t.text_secondary),
+        );
+
     col()
         .w_full()
         .h_full()
@@ -171,6 +197,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             &t,
         )))
         .child(prefs)
+        .child(crew)
 }
 
 fn main() {
@@ -188,6 +215,7 @@ fn main() {
                 s.email.text = "warp@station.dev".into();
                 s.invite.text = "BEUI-2026".into();
             }),
+            ("crew-hover", |s: &mut State| s.hovered_avatar = Some(2)),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 400.0), State::default, view)
     });

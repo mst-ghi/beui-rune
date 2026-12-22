@@ -19,6 +19,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod avatar;
 pub mod badge;
 pub mod button;
 pub mod checkbox;
@@ -28,6 +29,7 @@ pub mod radio;
 pub mod switch;
 pub mod theme;
 
+pub use avatar::{Avatar, AvatarGroup, avatar_group};
 pub use badge::{Badge, BadgeVariant, badge};
 pub use button::{Button, ButtonSize, ButtonVariant, button};
 pub use checkbox::{Checkbox, checkbox};
