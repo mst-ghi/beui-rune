@@ -8,7 +8,8 @@
 
 use beui::{
     Avatar, AvatarGroup, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Checkbox, Input,
-    RadioGroup, Switch, avatar_group, badge, button, checkbox, input, radio_group, switch, theme,
+    RadioGroup, Switch, Tabs, avatar_group, badge, button, checkbox, input, radio_group, switch,
+    tabs, theme,
 };
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
@@ -26,7 +27,10 @@ struct State {
     locked: rune::TextEdit,
     touched: bool,
     hovered_avatar: Option<usize>,
+    tab: usize,
 }
+
+const DECK: [&str; 3] = ["Overview", "Details", "Activity"];
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
     let t = theme(s.dark);
@@ -179,6 +183,16 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .color(t.text_secondary),
         );
 
+    let deck = row()
+        .gap(12.0)
+        .center_y()
+        .child(tabs(
+            Tabs::new(DECK).selected(s.tab),
+            |s: &mut State, i: usize| s.tab = i,
+            &t,
+        ))
+        .child(text(format!("Deck: {}", DECK[s.tab.min(DECK.len() - 1)])).color(t.text_secondary));
+
     col()
         .w_full()
         .h_full()
@@ -198,6 +212,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         )))
         .child(prefs)
         .child(crew)
+        .child(deck)
 }
 
 fn main() {
@@ -216,6 +231,7 @@ fn main() {
                 s.invite.text = "BEUI-2026".into();
             }),
             ("crew-hover", |s: &mut State| s.hovered_avatar = Some(2)),
+            ("tab", |s: &mut State| s.tab = 2),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 400.0), State::default, view)
     });
