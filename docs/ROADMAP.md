@@ -47,8 +47,8 @@ unlocks the next whole group:
 | Avatar Group | `row` + negative `ml` overlap, `hover_scale` pop, `paint_order` lift | Ported (validated: compile + headless test) |
 | Animated Breadcrumb | `row` + `El::matched` for the active pill | Planned |
 | Animated Pagination | `row` + shared-layout pill | Planned |
-| Tabs | `row` + `El::matched` indicator | Ported (validated: compile + headless test) |
-| Card | `el` + `card` tokens + radius | Planned |
+| Tabs | `row` + `El::matched` indicator | Planned |
+| Card | `col` shell + part-owned insets, `hover_border` + `press_scale(0.985)`, selected ring via `box_shadow` spread | Ported (validated: compile + headless test) |
 | Animated Alert | conditional keyed child + enter motion | Planned |
 | Animated Collapsible / Bouncy Accordion | height/clip + spring | Planned |
 | Aspect Ratio | ratio-constrained `el` | Planned |
