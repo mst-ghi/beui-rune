@@ -26,6 +26,13 @@ pub const SMOOTH: Spring = Spring::new(0.7, 0.0);
 /// (slightly overdamped), duration 2π/ω ≈ 0.2565 s, bounce 1/ζ − 1 ≈ −0.0814.
 pub const SPRING_LAYOUT: Spring = Spring::new(0.2565, -0.0814);
 
+/// beUI's `SPRING_SWAP` (lib/ease.ts: stiffness 460 / damping 30 / mass 0.55 —
+/// content swaps: label and icon slots trading places inside a control)
+/// resolved to Rune's perceptual spring: ω = √(k/m) = √(460/0.55) ≈ 28.92
+/// rad/s, ζ = c / 2√(km) ≈ 0.943 (lightly underdamped), duration 2π/ω ≈
+/// 0.2172 s, bounce 1/ζ − 1 ≈ 0.0604.
+pub const SPRING_SWAP: Spring = Spring::new(0.2172, 0.0604);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,6 +45,7 @@ mod tests {
             ("BOUNCY", BOUNCY),
             ("SMOOTH", SMOOTH),
             ("SPRING_LAYOUT", SPRING_LAYOUT),
+            ("SPRING_SWAP", SPRING_SWAP),
         ] {
             assert!(s.duration > 0.0, "{name} duration must be positive");
             assert!(
