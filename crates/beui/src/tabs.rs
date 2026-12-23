@@ -9,7 +9,10 @@
 //! [`El::matched_motion`] drives the flight with beUI's spring language
 //! instead of a timed curve. The track, slots and label rows follow the
 //! upstream segmented-control anatomy: a rounded, clipped track holding an
-//! absolute slot row for the pill and an absolute label row for the tabs.
+//! absolute slot row for the pill and an absolute label row for the tabs. The
+//! shared pill id is per window ([`El::matched`]), so a second bar on screen
+//! takes an [`Tabs::id`] of its own — and beUI's `aria-label` maps to
+//! [`Tabs::label`], which its own usage example sets to "Aspect ratio".
 
 use std::rc::Rc;
 
@@ -32,6 +35,8 @@ pub struct Tabs {
     width: f32,
     height: f32,
     spring: Spring,
+    id: String,
+    label: String,
 }
 
 impl Default for Tabs {
@@ -42,6 +47,8 @@ impl Default for Tabs {
             width: 0.0,
             height: 36.0,
             spring: motion::SPRINGY,
+            id: "tabs".into(),
+            label: "Tabs".into(),
         }
     }
 }
@@ -78,6 +85,19 @@ impl Tabs {
         self.spring = spring;
         self
     }
+
+    /// The shared pill's [`El::matched`] id prefix — give each bar on screen
+    /// its own so two tab rows never fly each other's pills.
+    pub fn id(mut self, id: impl Into<String>) -> Tabs {
+        self.id = id.into();
+        self
+    }
+
+    /// The track's accessible name (beUI's `aria-label`).
+    pub fn label(mut self, label: impl Into<String>) -> Tabs {
+        self.label = label.into();
+        self
+    }
 }
 
 /// Renders a beUI tab bar. `on_select` receives the newly selected tab index —
@@ -97,6 +117,7 @@ pub fn tabs<S: 'static>(
         return el().key("tabs");
     }
     let sel = cfg.selected.min(n - 1);
+    let pill_id = format!("{}-pill", cfg.id);
     let w = if cfg.width > 0.0 {
         cfg.width
     } else {
@@ -117,7 +138,7 @@ pub fn tabs<S: 'static>(
         if i == sel {
             slot = slot.child(
                 el().key(format!("tab-pill-{i}"))
-                    .matched("tabs-pill")
+                    .matched(pill_id.clone())
                     .matched_in_place()
                     .w_full()
                     .h_full()
@@ -157,7 +178,7 @@ pub fn tabs<S: 'static>(
 
     el().key("tabs")
         .role("tablist")
-        .label("Tabs")
+        .label(cfg.label)
         .size(w, h)
         .radius(10.0)
         .clip_rounded(10.0)
@@ -307,5 +328,76 @@ mod tests {
             pill.rect[2]
         );
         assert_eq!(pill.fill, t.accent, "the pill wears the accent");
+    }
+
+    /// Two bars at once: each keeps its own pill (distinct matched ids), and
+    /// each track announces itself by its own label.
+    #[derive(Default)]
+    struct Two {
+        deck: usize,
+        ratio: usize,
+    }
+
+    fn view_two(s: &Two, _: &mut Cx<Two>) -> El {
+        let t = crate::theme::theme(false);
+        col()
+            .w_full()
+            .h_full()
+            .center()
+            .gap(16.0)
+            .fill(t.bg)
+            .child(tabs(
+                Tabs::new(["Overview", "Details", "Activity"]).selected(s.deck),
+                |s: &mut Two, i: usize| s.deck = i,
+                &t,
+            ))
+            .child(tabs(
+                Tabs::new(["16:9", "1:1", "9:16"])
+                    .id("ratio")
+                    .label("Aspect ratio")
+                    .selected(s.ratio),
+                |s: &mut Two, i: usize| s.ratio = i,
+                &t,
+            ))
+    }
+
+    #[test]
+    fn two_tab_bars_keep_their_own_pills_and_names() {
+        let env = Env {
+            system_dark: false,
+            scale: 2.0,
+        };
+        let mut rt = Runtime::new(Two { deck: 2, ratio: 2 }, view_two, (320.0, 300.0), env);
+        rt.frame(0.0);
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+
+        let infos = rt.elements();
+        let deck_label = infos
+            .iter()
+            .find(|e| e.role == "tablist" && e.label.as_deref() == Some("Tabs"));
+        let ratio_label = infos
+            .iter()
+            .find(|e| e.role == "tablist" && e.label.as_deref() == Some("Aspect ratio"));
+        assert!(
+            deck_label.is_some() && ratio_label.is_some(),
+            "each track keeps its own name"
+        );
+
+        // Two pills mounted at once — one per bar — and they sit under their
+        // own bars' selections, not under one shared flight.
+        let pills: Vec<rune::ElementInfo> = infos
+            .iter()
+            .filter(|e| e.key.as_deref() == Some("tab-pill-2"))
+            .cloned()
+            .collect();
+        assert_eq!(pills.len(), 2, "each bar hosts its own pill on tab 2");
+        let ys: Vec<f32> = pills.iter().map(|p| p.rect[1]).collect();
+        assert!(
+            (ys[0] - ys[1]).abs() > 1.0,
+            "the two pills live in different bars: {:?}",
+            ys
+        );
     }
 }

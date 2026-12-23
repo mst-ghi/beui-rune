@@ -21,6 +21,7 @@
 
 pub mod accordion;
 pub mod alert;
+pub mod aspect_ratio;
 pub mod avatar;
 pub mod badge;
 pub mod breadcrumb;
@@ -36,9 +37,12 @@ pub mod radio;
 pub mod switch;
 pub mod tabs;
 pub mod theme;
+pub mod theme_toggle;
+pub mod timeline;
 
 pub use accordion::{Accordion, AccordionItem, accordion};
 pub use alert::{Alert, AlertVariant, alert};
+pub use aspect_ratio::{AspectRatio, aspect_ratio};
 pub use avatar::{Avatar, AvatarGroup, avatar_group};
 pub use badge::{Badge, BadgeVariant, badge};
 pub use breadcrumb::{Breadcrumb, breadcrumb};
@@ -51,9 +55,11 @@ pub use checkbox::{Checkbox, checkbox};
 pub use collapsible::{Collapsible, collapsible};
 pub use input::{Input, input};
 pub use loader::{Loader, LoaderVariant, loader};
-pub use motion::{BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRINGY};
+pub use motion::{BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_SWAP, SPRINGY};
 pub use pagination::{Pagination, pagination};
 pub use radio::{RadioGroup, radio_group};
 pub use switch::{Switch, switch};
 pub use tabs::{Tabs, tabs};
 pub use theme::{BeuiTheme, theme};
+pub use theme_toggle::{ThemeToggle, theme_toggle};
+pub use timeline::{Timeline, TimelineEvent, timeline};
