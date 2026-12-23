@@ -19,6 +19,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod alert;
 pub mod avatar;
 pub mod badge;
 pub mod breadcrumb;
@@ -34,6 +35,7 @@ pub mod switch;
 pub mod tabs;
 pub mod theme;
 
+pub use alert::{Alert, AlertVariant, alert};
 pub use avatar::{Avatar, AvatarGroup, avatar_group};
 pub use badge::{Badge, BadgeVariant, badge};
 pub use breadcrumb::{Breadcrumb, breadcrumb};

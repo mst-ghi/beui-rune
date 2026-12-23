@@ -49,7 +49,7 @@ unlocks the next whole group:
 | Animated Pagination | `row` + shared-layout pill | Ported (validated: compile + headless test) |
 | Tabs | `row` + `El::matched` indicator | Ported (validated: compile + headless test) |
 | Card | `col` shell + part-owned insets, `hover_border` + `press_scale(0.985)`, selected ring via `box_shadow` spread | Ported (validated: compile + headless test) |
-| Animated Alert | conditional keyed child + enter motion | Planned |
+| Animated Alert | conditional keyed child + enter motion (`El::transition` + `transition_motion`, removal folds via `hold_layout`) | Ported (validated: compile + headless test) |
 | Animated Collapsible / Bouncy Accordion | height/clip + spring | Planned |
 | Aspect Ratio | ratio-constrained `el` | Planned |
 | Table | rows/cols grid (see also `El::virtual_items`) | Planned |

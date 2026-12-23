@@ -7,16 +7,15 @@
 #![forbid(unsafe_code)]
 
 use beui::{
-    Avatar, AvatarGroup, Badge, BadgeVariant, Breadcrumb, Button, ButtonSize, ButtonVariant, Card,
-    CardFooter, CardHeader, CardSize, CardVariant, Checkbox, Input, Loader, LoaderVariant,
-    Pagination, RadioGroup, Switch, Tabs, avatar_group, badge, breadcrumb, button, card,
-    card_footer, card_header, checkbox, input, loader, pagination, radio_group, switch, tabs,
-    theme,
+    Alert, AlertVariant, Avatar, AvatarGroup, Badge, BadgeVariant, Breadcrumb, Button, ButtonSize,
+    ButtonVariant, Card, CardFooter, CardHeader, CardSize, CardVariant, Checkbox, Input, Loader,
+    LoaderVariant, Pagination, RadioGroup, Switch, Tabs, alert, avatar_group, badge, breadcrumb,
+    button, card, card_footer, card_header, checkbox, input, loader, pagination, radio_group,
+    switch, tabs, theme,
 };
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
 
-#[derive(Default)]
 struct State {
     dark: bool,
     on: bool,
@@ -33,6 +32,31 @@ struct State {
     picked: bool,
     route: usize,
     page: usize,
+    alert_open: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            dark: false,
+            on: false,
+            done: false,
+            pick: 0,
+            errors: 0,
+            clicks: 0,
+            email: rune::TextEdit::default(),
+            invite: rune::TextEdit::default(),
+            locked: rune::TextEdit::default(),
+            touched: false,
+            hovered_avatar: None,
+            tab: 0,
+            picked: false,
+            route: 0,
+            page: 0,
+            // beUI's alert starts shown (defaultOpen).
+            alert_open: true,
+        }
+    }
 }
 
 const DECK: [&str; 3] = ["Overview", "Details", "Activity"];
@@ -223,6 +247,36 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         ))
         .child(text(format!("Page: {}", s.page.min(4) + 1)).color(t.text_secondary));
 
+    // The alert swaps with its own "Show alert" button — drop the child and
+    // the surface folds away; attach it again and it eases back in.
+    let mut alerts = col().gap(12.0).w(420.0);
+    if s.alert_open {
+        alerts = alerts.child(alert(
+            Alert::new("A little heads up")
+                .variant(AlertVariant::Info)
+                .description("Your changes are saved automatically as you work.")
+                .action(button(
+                    "Undo",
+                    Button::new()
+                        .size(ButtonSize::Small)
+                        .variant(ButtonVariant::Secondary),
+                    |_: &mut State| {},
+                    &t,
+                )),
+            |s: &mut State| s.alert_open = false,
+            &t,
+        ));
+    } else {
+        alerts = alerts.child(button(
+            "Show alert",
+            Button::new()
+                .size(ButtonSize::Small)
+                .variant(ButtonVariant::Secondary),
+            |s: &mut State| s.alert_open = true,
+            &t,
+        ));
+    }
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -319,6 +373,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(deck)
         .child(trails)
         .child(pages)
+        .child(alerts)
         .child(loaders)
         .child(cards)
 }
@@ -343,7 +398,8 @@ fn main() {
             ("picked", |s: &mut State| s.picked = true),
             ("route", |s: &mut State| s.route = 2),
             ("page", |s: &mut State| s.page = 3),
+            ("alert", |s: &mut State| s.alert_open = true),
         ],
-        ..AppSpec::new("beUI Gallery", (640.0, 800.0), State::default, view)
+        ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });
 }
