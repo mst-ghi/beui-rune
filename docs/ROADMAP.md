@@ -47,14 +47,14 @@ unlocks the next whole group:
 | Avatar Group | `row` + negative `ml` overlap, `hover_scale` pop, `paint_order` lift | Ported (validated: compile + headless test) |
 | Animated Breadcrumb | `row` + `El::matched` for the active pill | Planned |
 | Animated Pagination | `row` + shared-layout pill | Planned |
-| Tabs | `row` + `El::matched` indicator | Planned |
-| Card | composable parts + `hover_border`/`press_scale` for the interactive card | Ported (validated: compile + headless test) |
+| Tabs | `row` + `El::matched` indicator | Ported (validated: compile + headless test) |
+| Card | `col` shell + part-owned insets, `hover_border` + `press_scale(0.985)`, selected ring via `box_shadow` spread | Ported (validated: compile + headless test) |
 | Animated Alert | conditional keyed child + enter motion | Planned |
 | Animated Collapsible / Bouncy Accordion | height/clip + spring | Planned |
 | Aspect Ratio | ratio-constrained `el` | Planned |
 | Table | rows/cols grid (see also `El::virtual_items`) | Planned |
 | Theme Toggle | switch pattern wired to `tok::theme(dark)` | Planned |
-| Loader | looping motion (`Sequence::repeating`, `El::loop_times`) | Planned |
+| Loader | looping motion (`LoopSpec::sequence`/`rotation`, spec period scaling for `speed`) | Ported (validated: compile + headless test) |
 | Timeline | `col` + dots + connector fills | Planned |
 
 ## Tier 2 — in-flow motion and interaction
