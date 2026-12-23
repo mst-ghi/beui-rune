@@ -9,8 +9,9 @@
 use beui::{
     Avatar, AvatarGroup, Badge, BadgeVariant, Breadcrumb, Button, ButtonSize, ButtonVariant, Card,
     CardFooter, CardHeader, CardSize, CardVariant, Checkbox, Input, Loader, LoaderVariant,
-    RadioGroup, Switch, Tabs, avatar_group, badge, breadcrumb, button, card, card_footer,
-    card_header, checkbox, input, loader, radio_group, switch, tabs, theme,
+    Pagination, RadioGroup, Switch, Tabs, avatar_group, badge, breadcrumb, button, card,
+    card_footer, card_header, checkbox, input, loader, pagination, radio_group, switch, tabs,
+    theme,
 };
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
@@ -31,6 +32,7 @@ struct State {
     tab: usize,
     picked: bool,
     route: usize,
+    page: usize,
 }
 
 const DECK: [&str; 3] = ["Overview", "Details", "Activity"];
@@ -210,6 +212,17 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             text(format!("Route: {}", PATH[s.route.min(PATH.len() - 1)])).color(t.text_secondary),
         );
 
+    let pages = row()
+        .gap(16.0)
+        .center_y()
+        .child(pagination(
+            Pagination::new(["1", "2", "3", "4", "5"]),
+            s.page,
+            |s: &mut State, i: usize| s.page = i,
+            &t,
+        ))
+        .child(text(format!("Page: {}", s.page.min(4) + 1)).color(t.text_secondary));
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -305,6 +318,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(crew)
         .child(deck)
         .child(trails)
+        .child(pages)
         .child(loaders)
         .child(cards)
 }
@@ -328,7 +342,8 @@ fn main() {
             ("tab", |s: &mut State| s.tab = 2),
             ("picked", |s: &mut State| s.picked = true),
             ("route", |s: &mut State| s.route = 2),
+            ("page", |s: &mut State| s.page = 3),
         ],
-        ..AppSpec::new("beUI Gallery", (640.0, 744.0), State::default, view)
+        ..AppSpec::new("beUI Gallery", (640.0, 800.0), State::default, view)
     });
 }
