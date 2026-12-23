@@ -19,6 +19,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod accordion;
 pub mod alert;
 pub mod avatar;
 pub mod badge;
@@ -26,6 +27,7 @@ pub mod breadcrumb;
 pub mod button;
 pub mod card;
 pub mod checkbox;
+pub mod collapsible;
 pub mod input;
 pub mod loader;
 pub mod motion;
@@ -35,6 +37,7 @@ pub mod switch;
 pub mod tabs;
 pub mod theme;
 
+pub use accordion::{Accordion, AccordionItem, accordion};
 pub use alert::{Alert, AlertVariant, alert};
 pub use avatar::{Avatar, AvatarGroup, avatar_group};
 pub use badge::{Badge, BadgeVariant, badge};
@@ -45,9 +48,10 @@ pub use card::{
     card_description, card_footer, card_header, card_title,
 };
 pub use checkbox::{Checkbox, checkbox};
+pub use collapsible::{Collapsible, collapsible};
 pub use input::{Input, input};
 pub use loader::{Loader, LoaderVariant, loader};
-pub use motion::{BOUNCY, QUICK, SMOOTH, SPRINGY};
+pub use motion::{BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRINGY};
 pub use pagination::{Pagination, pagination};
 pub use radio::{RadioGroup, radio_group};
 pub use switch::{Switch, switch};

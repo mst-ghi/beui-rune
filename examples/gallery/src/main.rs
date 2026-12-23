@@ -7,14 +7,14 @@
 #![forbid(unsafe_code)]
 
 use beui::{
-    Alert, AlertVariant, Avatar, AvatarGroup, Badge, BadgeVariant, Breadcrumb, Button, ButtonSize,
-    ButtonVariant, Card, CardFooter, CardHeader, CardSize, CardVariant, Checkbox, Input, Loader,
-    LoaderVariant, Pagination, RadioGroup, Switch, Tabs, alert, avatar_group, badge, breadcrumb,
-    button, card, card_footer, card_header, checkbox, input, loader, pagination, radio_group,
-    switch, tabs, theme,
+    Accordion, AccordionItem, Alert, AlertVariant, Avatar, AvatarGroup, Badge, BadgeVariant,
+    Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter, CardHeader, CardSize,
+    CardVariant, Checkbox, Collapsible, Input, Loader, LoaderVariant, Pagination, RadioGroup,
+    Switch, Tabs, accordion, alert, avatar_group, badge, breadcrumb, button, card, card_footer,
+    card_header, checkbox, collapsible, input, loader, pagination, radio_group, switch, tabs, theme,
 };
 use rune::tok::type_;
-use rune::{AppSpec, Cx, El, col, row, text};
+use rune::{AppSpec, Cx, El, ScrollSpec, col, row, text};
 
 struct State {
     dark: bool,
@@ -33,6 +33,8 @@ struct State {
     route: usize,
     page: usize,
     alert_open: bool,
+    details_open: bool,
+    open_row: Option<String>,
 }
 
 impl Default for State {
@@ -55,6 +57,8 @@ impl Default for State {
             page: 0,
             // beUI's alert starts shown (defaultOpen).
             alert_open: true,
+            details_open: false,
+            open_row: None,
         }
     }
 }
@@ -277,6 +281,51 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         ));
     }
 
+    // beUI's usage example: the details collapsible with a body control that
+    // closes it from inside.
+    let details = col()
+        .w(420.0)
+        .child(collapsible(
+            Collapsible::new(
+                "Additional information",
+                col()
+                    .w_full()
+                    .pt(12.0)
+                    .gap(12.0)
+                    .child(
+                        text("Keep extra information tucked away until you need it.")
+                            .color(t.text_secondary)
+                            .wrap(),
+                    )
+                    .child(button(
+                        "Close details",
+                        Button::new()
+                            .size(ButtonSize::Small)
+                            .variant(ButtonVariant::Ghost),
+                        |s: &mut State| s.details_open = false,
+                        &t,
+                    )),
+            )
+            .open(s.details_open),
+            |s: &mut State, open: bool| s.details_open = open,
+            &t,
+        ));
+
+    let rows = accordion(
+        Accordion::new([
+            AccordionItem::new("brief", "Release Brief")
+                .description("Collect launch notes, owners, and risks in one compact handoff."),
+            AccordionItem::new("checklist", "Launch Checklist")
+                .description("Verify copy, links, analytics, rollback steps, and final approvals."),
+            AccordionItem::new("calendar", "Rollout Calendar")
+                .description("Plan announcements, staging checks, and quiet periods on one timeline."),
+        ]),
+        s.open_row.as_deref(),
+        |s: &mut State, v: Option<String>| s.open_row = v,
+        &t,
+    )
+    .w(360.0);
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -354,28 +403,38 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     col()
         .w_full()
         .h_full()
-        .center()
-        .gap(16.0)
         .fill(t.bg)
-        .child(title)
-        .child(subtitle)
-        .child(actions)
-        .child(controls)
-        .child(row().gap(24.0).center_y().child(fields).child(input(
-            Input::new().placeholder("Invite code").width(Some(220.0)),
-            &s.invite,
-            |s: &mut State| &mut s.invite,
-            |_: &mut State, _| {},
-            &t,
-        )))
-        .child(prefs)
-        .child(crew)
-        .child(deck)
-        .child(trails)
-        .child(pages)
-        .child(alerts)
-        .child(loaders)
-        .child(cards)
+        .child(
+            col()
+                .w_full()
+                .h_full()
+                .scroll(ScrollSpec::default())
+                .items_center()
+                .pt(20.0)
+                .pb(24.0)
+                .gap(16.0)
+                .child(title)
+                .child(subtitle)
+                .child(actions)
+                .child(controls)
+                .child(row().gap(24.0).center_y().child(fields).child(input(
+                    Input::new().placeholder("Invite code").width(Some(220.0)),
+                    &s.invite,
+                    |s: &mut State| &mut s.invite,
+                    |_: &mut State, _| {},
+                    &t,
+                )))
+                .child(prefs)
+                .child(crew)
+                .child(deck)
+                .child(trails)
+                .child(pages)
+                .child(alerts)
+                .child(details)
+                .child(rows)
+                .child(loaders)
+                .child(cards),
+        )
 }
 
 fn main() {
@@ -399,6 +458,8 @@ fn main() {
             ("route", |s: &mut State| s.route = 2),
             ("page", |s: &mut State| s.page = 3),
             ("alert", |s: &mut State| s.alert_open = true),
+            ("details", |s: &mut State| s.details_open = true),
+            ("acc", |s: &mut State| s.open_row = Some("checklist".into())),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });

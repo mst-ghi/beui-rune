@@ -50,7 +50,7 @@ unlocks the next whole group:
 | Tabs | `row` + `El::matched` indicator | Ported (validated: compile + headless test) |
 | Card | `col` shell + part-owned insets, `hover_border` + `press_scale(0.985)`, selected ring via `box_shadow` spread | Ported (validated: compile + headless test) |
 | Animated Alert | conditional keyed child + enter motion (`El::transition` + `transition_motion`, removal folds via `hold_layout`) | Ported (validated: compile + headless test) |
-| Animated Collapsible / Bouncy Accordion | height/clip + spring | Planned |
+| Animated Collapsible / Bouncy Accordion | `El::animated_height_auto` (0 ↔ auto height, self-clipping while in flight, exact 0 closed) + subtree `motion` for the margins and group corners | Ported (validated: compile + headless test) |
 | Aspect Ratio | ratio-constrained `el` | Planned |
 | Table | rows/cols grid (see also `El::virtual_items`) | Planned |
 | Theme Toggle | switch pattern wired to `tok::theme(dark)` | Planned |
