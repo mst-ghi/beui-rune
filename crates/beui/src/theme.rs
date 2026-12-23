@@ -21,6 +21,18 @@ pub const DANGER: &str = "#ef4444";
 pub const DANGER_HOVER: &str = "#f87171";
 /// Press step of the danger ramp.
 pub const DANGER_PRESS: &str = "#dc2626";
+/// Success green (Tailwind emerald-500).
+pub const SUCCESS: &str = "#10b981";
+/// Success text on tinted surfaces — emerald-700 in light.
+pub const SUCCESS_TEXT: &str = "#047857";
+/// Success text in dark — emerald-400.
+pub const SUCCESS_TEXT_DARK: &str = "#34d399";
+/// Warning amber (Tailwind amber-500).
+pub const WARNING: &str = "#f59e0b";
+/// Warning text on tinted surfaces — amber-800 in light.
+pub const WARNING_TEXT: &str = "#92400e";
+/// Warning text in dark — amber-300.
+pub const WARNING_TEXT_DARK: &str = "#fcd34d";
 
 fn c(s: &str) -> Color {
     hex(s).unwrap_or_else(|| panic!("invalid color constant: {s}"))
@@ -50,6 +62,11 @@ pub struct BeuiTheme {
     pub danger: Color,
     pub danger_hover: Color,
     pub danger_press: Color,
+    // beUI status ramp (success / warning tints and their text tones).
+    pub success: Color,
+    pub success_text: Color,
+    pub warning: Color,
+    pub warning_text: Color,
 }
 
 /// Builds the beUI theme for the requested color scheme.
@@ -75,6 +92,10 @@ pub fn theme(dark: bool) -> BeuiTheme {
         danger: c(DANGER),
         danger_hover: c(DANGER_HOVER),
         danger_press: c(DANGER_PRESS),
+        success: c(SUCCESS),
+        success_text: c(if dark { SUCCESS_TEXT_DARK } else { SUCCESS_TEXT }),
+        warning: c(WARNING),
+        warning_text: c(if dark { WARNING_TEXT_DARK } else { WARNING_TEXT }),
     }
 }
 
@@ -89,6 +110,11 @@ mod tests {
             assert_eq!(t.dark, dark);
             assert_ne!(c(ACCENT), c(DANGER));
             assert_ne!(t.accent, t.bg);
+            assert_ne!(t.success, t.warning);
+            // The text tone flips with the scheme.
+            let t_other = theme(!dark);
+            assert_ne!(t.success_text, t_other.success_text);
+            assert_ne!(t.warning_text, t_other.warning_text);
         }
     }
 }
