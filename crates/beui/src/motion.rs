@@ -20,6 +20,12 @@ pub const BOUNCY: Spring = Spring::new(0.5, 0.4);
 /// Framer `{ duration: 0.7, bounce: 0 }` — large surfaces gliding into place.
 pub const SMOOTH: Spring = Spring::new(0.7, 0.0);
 
+/// beUI's `SPRING_LAYOUT` (lib/ease.ts: stiffness 360 / damping 32 / mass 0.6 —
+/// sliding pills, indicators and collapsible panels) resolved to Rune's
+/// perceptual spring: ω = √(k/m) = √600 rad/s, ζ = c / 2√(km) ≈ 1.0887
+/// (slightly overdamped), duration 2π/ω ≈ 0.2565 s, bounce 1/ζ − 1 ≈ −0.0814.
+pub const SPRING_LAYOUT: Spring = Spring::new(0.2565, -0.0814);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -31,6 +37,7 @@ mod tests {
             ("SPRINGY", SPRINGY),
             ("BOUNCY", BOUNCY),
             ("SMOOTH", SMOOTH),
+            ("SPRING_LAYOUT", SPRING_LAYOUT),
         ] {
             assert!(s.duration > 0.0, "{name} duration must be positive");
             assert!(
