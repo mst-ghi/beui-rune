@@ -51,11 +51,11 @@ unlocks the next whole group:
 | Card | `col` shell + part-owned insets, `hover_border` + `press_scale(0.985)`, selected ring via `box_shadow` spread | Ported (validated: compile + headless test) |
 | Animated Alert | conditional keyed child + enter motion (`El::transition` + `transition_motion`, removal folds via `hold_layout`) | Ported (validated: compile + headless test) |
 | Animated Collapsible / Bouncy Accordion | `El::animated_height_auto` (0 ↔ auto height, self-clipping while in flight, exact 0 closed) + subtree `motion` for the margins and group corners | Ported (validated: compile + headless test) |
-| Aspect Ratio | ratio-constrained `el` | Planned |
+| Aspect Ratio | frame box at width × width/ratio on `El::animated_height` — `SPRING_LAYOUT` for the morph, `Anim::INSTANT` for the off switch (a plain height change would still glide on the animated commit's own motion) — plus `pixels_fit(.., Fill)` re-solved against the morphing box every frame | Ported (validated: compile + headless test) |
 | Table | rows/cols grid (see also `El::virtual_items`) | Planned |
-| Theme Toggle | switch pattern wired to `tok::theme(dark)` | Planned |
+| Theme Toggle | circular sun/moon button whose glyphs swap via keyed children + blur transitions (beUI's ActionSwapIcon `animation="blur"` on the resolved SPRING_SWAP); the page repaint is Rune's native colour springs on the theme flip — beUI's View Transition clip reveals (rectangle/circle/blinds) are window-snapshot choreography deferred to Tier 3 | Ported (validated: compile + headless test) |
 | Loader | looping motion (`LoopSpec::sequence`/`rotation`, spec period scaling for `speed`) | Ported (validated: compile + headless test) |
-| Timeline | `col` + dots + connector fills | Planned |
+| Timeline | `El::scroll_x` stage with `scroll_mouse_drag` + `ScrollSnapType::X_MANDATORY` / `scroll_snap_align(Center)` (drag, flick, rubber-band and settle-on-event are native scroll physics), `on_scroll_offset_state` mirrors the offset per frame for the neighbours' scale/veil, the 0.5× year parallax and the gap ticks; `on_scroll_snap` reports the settled card; cables fan deferred to the Tier 4 vector layer | Ported (validated: compile + headless test) |
 
 ## Tier 2 — in-flow motion and interaction
 

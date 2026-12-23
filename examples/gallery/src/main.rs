@@ -7,14 +7,18 @@
 #![forbid(unsafe_code)]
 
 use beui::{
-    Accordion, AccordionItem, Alert, AlertVariant, Avatar, AvatarGroup, Badge, BadgeVariant,
-    Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter, CardHeader, CardSize,
-    CardVariant, Checkbox, Collapsible, Input, Loader, LoaderVariant, Pagination, RadioGroup,
-    Switch, Tabs, accordion, alert, avatar_group, badge, breadcrumb, button, card, card_footer,
-    card_header, checkbox, collapsible, input, loader, pagination, radio_group, switch, tabs, theme,
+    Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
+    BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
+    CardHeader, CardSize, CardVariant, Checkbox, Collapsible, Input, Loader, LoaderVariant,
+    Pagination, RadioGroup, Switch, Tabs, ThemeToggle, Timeline, TimelineEvent, accordion, alert,
+    aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer, card_header,
+    checkbox, collapsible, input, loader, pagination, radio_group, switch, tabs, theme,
+    theme_toggle, timeline,
 };
 use rune::tok::type_;
-use rune::{AppSpec, Cx, El, ScrollSpec, col, row, text};
+use rune::{
+    AppSpec, Color, Cx, El, GridTrack, Pixels, ScrollSpec, TextStyle, col, el, row, spacer, text,
+};
 
 struct State {
     dark: bool,
@@ -35,6 +39,10 @@ struct State {
     alert_open: bool,
     details_open: bool,
     open_row: Option<String>,
+    ratio_pick: usize,
+    photo: Pixels,
+    tl_scroll: f32,
+    tl_pick: usize,
 }
 
 impl Default for State {
@@ -59,12 +67,401 @@ impl Default for State {
             alert_open: true,
             details_open: false,
             open_row: None,
+            ratio_pick: 0,
+            photo: lakeside(),
+            tl_scroll: 0.0,
+            tl_pick: 0,
         }
     }
 }
 
 const DECK: [&str; 3] = ["Overview", "Details", "Activity"];
 const PATH: [&str; 4] = ["Station", "Fleet", "Warp cores", "Specs"];
+/// beUI's usage example: ratio tabs over the framed picture.
+const RATIO_LABELS: [&str; 3] = ["16:9", "1:1", "9:16"];
+const RATIOS: [f32; 3] = [16.0 / 9.0, 1.0, 9.0 / 16.0];
+
+/// beUI's example picture — "A lakeside cabin beneath mountains, reflected in
+/// the water" — painted procedurally so the gallery ships no assets: a dusk
+/// sky over two ridgelines, a lit cabin at the shore, and the whole scene
+/// mirrored in the lake with ripple bands. Its 1000 × 667 intrinsic size
+/// mirrors the upstream source image, so every frame ratio crops it
+/// differently (16:9 trims the sky, 9:16 trims the shores).
+fn lakeside() -> Pixels {
+    const W: u32 = 1000;
+    const H: u32 = 667;
+    /// Waterline, as a fraction of the height.
+    const HORIZON: f32 = 0.54;
+
+    let mix = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] {
+        [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ]
+    };
+
+    // Above the waterline, as a function of (u, v): dusk sky, two ridgelines
+    // and the cabin. The lake mirrors this whole column, cabin included.
+    let scene = |u: f32, v: f32| -> [f32; 3] {
+        let mut c = mix(
+            [72.0, 96.0, 148.0],   // dusk blue up top
+            [224.0, 210.0, 196.0], // pale warm haze at the horizon
+            (v / HORIZON).clamp(0.0, 1.0).powf(1.35),
+        );
+        let far = HORIZON - 0.13 - 0.055 * (u * 6.5 + 1.2).sin() - 0.025 * (u * 15.0).sin();
+        if v > far {
+            c = mix(
+                c,
+                [118.0, 130.0, 158.0],
+                ((v - far) * 220.0).clamp(0.0, 1.0),
+            );
+        }
+        let near = HORIZON - 0.055 - 0.045 * (u * 9.0 + 4.0).sin() - 0.018 * (u * 21.0 + 2.0).sin();
+        if v > near {
+            c = mix(c, [64.0, 76.0, 104.0], ((v - near) * 260.0).clamp(0.0, 1.0));
+        }
+        // The cabin on the near shore, right of centre: timber walls, a
+        // gabled roof with a chimney and two lit windows.
+        let shore = HORIZON - 0.008;
+        let (left, right) = (0.60, 0.735);
+        let (peak, wall_top) = (0.395, 0.465);
+        if v > wall_top && v <= shore && u > left && u < right {
+            c = [52.0, 38.0, 32.0];
+        }
+        let mid = (left + right) / 2.0;
+        if v > peak && v <= wall_top && u > left - 0.008 && u < right + 0.008 {
+            let spread = (u - mid).abs() / ((right - left) / 2.0 + 0.008);
+            if v - peak < (wall_top - peak) * (1.0 - spread) + 0.010 {
+                c = [38.0, 28.0, 26.0];
+            }
+        }
+        // Stone chimney on the near slope.
+        if v > 0.355 && v <= peak && u > 0.618 && u < 0.638 {
+            c = [46.0, 42.0, 44.0];
+        }
+        for (wx, wy) in [(0.622, 0.487), (0.706, 0.487)] {
+            if (u - wx).abs() < 0.016 && (v - wy).abs() < 0.017 {
+                c = [255.0, 198.0, 112.0];
+            }
+        }
+        // A warm door between the windows.
+        if (u - 0.6665).abs() < 0.012 && v > 0.492 && v <= shore {
+            c = [96.0, 62.0, 40.0];
+        }
+        c
+    };
+
+    let mut rgba = Vec::with_capacity((W * H * 4) as usize);
+    for y in 0..H {
+        for x in 0..W {
+            let (u, v) = (x as f32 / W as f32, y as f32 / H as f32);
+            let c = if v <= HORIZON {
+                scene(u, v)
+            } else {
+                // The lake: mirror the scene about the waterline (the cabin
+                // reflects upside down), smear the row sideways into ripples,
+                // and sink it toward deep water with depth.
+                let depth = ((v - HORIZON) / (1.0 - HORIZON)).clamp(0.0, 1.0);
+                let wave = (u * 42.0 + depth * 9.0).sin() * 0.0035 * (0.3 + depth);
+                let m = (2.0 * HORIZON - v - wave).clamp(0.0, HORIZON - 0.0001);
+                let reflected = scene(u + 0.004 * (v * 30.0).sin(), m);
+                let mut c = mix(reflected, [24.0, 36.0, 58.0], depth.powf(1.4) * 0.85);
+                let glint = ((u * 60.0 + v * 160.0).sin() + 1.0) / 2.0;
+                let glint = glint * glint * (1.0 - depth) * 0.22;
+                c[0] += glint * 90.0;
+                c[1] += glint * 95.0;
+                c[2] += glint * 100.0;
+                c
+            };
+            rgba.extend_from_slice(&[
+                c[0].clamp(0.0, 255.0) as u8,
+                c[1].clamp(0.0, 255.0) as u8,
+                c[2].clamp(0.0, 255.0) as u8,
+                255,
+            ]);
+        }
+    }
+    let p = Pixels::new();
+    p.set(W, H, rgba);
+    p
+}
+
+/// beUI's example heart (`lucide Heart` at `size-4`), rebuilt from two lobes
+/// and a rotated square so it never depends on font glyphs.
+fn heart(color: Color) -> El {
+    let lobe = |x: f32| {
+        el().key(format!("heart-lobe-{x}"))
+            .absolute(x, 0.0)
+            .size(7.0, 7.0)
+            .radius(3.5)
+            .fill(color)
+    };
+    el().key("heart")
+        .size(16.0, 14.0)
+        .a11y_hidden()
+        .child(lobe(0.0))
+        .child(lobe(9.0))
+        .child(
+            el().key("heart-tip")
+                .absolute(4.5, 4.5)
+                .size(7.0, 7.0)
+                .fill(color)
+                .rotate(std::f32::consts::FRAC_PI_4),
+        )
+}
+
+/// beUI's example meta: a heart and a tabular count.
+fn likes(count: &str, t: &BeuiTheme) -> El {
+    row()
+        .gap(6.0)
+        .center_y()
+        .child(heart(t.text_secondary))
+        .child(text(count.to_string()).color(t.text_secondary))
+}
+
+/// The example's rising line chart, rebuilt as bars: one rounded column per
+/// point, tallest at the end of the run.
+fn chart(points: &[f32], t: &BeuiTheme) -> El {
+    let max = points.iter().cloned().fold(0.0f32, f32::max);
+    let mut bars = row()
+        .key("chart")
+        .w_full()
+        .h_full()
+        .items_end()
+        .gap(3.0)
+        .px(10.0)
+        .pb(8.0);
+    for (i, p) in points.iter().enumerate() {
+        let h = 8.0 + (p / max) * 44.0;
+        bars = bars.child(
+            el().key(format!("chart-bar-{i}"))
+                .grow(1.0)
+                .h(h)
+                .radius(2.0)
+                .fill(t.text.alpha(0.35 + 0.45 * (p / max))),
+        );
+    }
+    bars
+}
+
+/// The example's phone mock: a rounded handset with a speaker, a headline bar
+/// and a couple of content rows.
+fn phone(t: &BeuiTheme) -> El {
+    el().key("phone")
+        .w_full()
+        .h_full()
+        .fill(t.control_track)
+        .center()
+        .child(
+            col()
+                .key("phone-body")
+                .w(96.0)
+                .h_full()
+                .pt(12.0)
+                .gap(6.0)
+                .radius(18.0)
+                .clip_rounded(18.0)
+                .fill(t.bg)
+                .border(1.0, t.card_border)
+                .items_center()
+                .child(
+                    el().key("phone-speaker")
+                        .w(24.0)
+                        .h(4.0)
+                        .radius(2.0)
+                        .fill(t.text.alpha(0.15)),
+                )
+                .child(
+                    el().key("phone-line")
+                        .w(64.0)
+                        .h(8.0)
+                        .radius(4.0)
+                        .fill(t.text.alpha(0.15)),
+                )
+                .child(
+                    el().key("phone-hero").w_full().grow(1.0).px(8.0).child(
+                        el().key("phone-hero-box")
+                            .w_full()
+                            .h_full()
+                            .radius(10.0)
+                            .fill(t.text.alpha(0.06)),
+                    ),
+                )
+                .child(
+                    el().key("phone-row")
+                        .w(72.0)
+                        .h(6.0)
+                        .radius(3.0)
+                        .fill(t.text.alpha(0.1)),
+                )
+                .child(
+                    el().key("phone-row2")
+                        .w(56.0)
+                        .h(6.0)
+                        .radius(3.0)
+                        .fill(t.text.alpha(0.1)),
+                )
+                .child(spacer()),
+        )
+}
+
+/// The example's sync mock: two little panels trading rows.
+fn sync(t: &BeuiTheme) -> El {
+    let panel = |key: &'static str, w: f32, h: f32, rows: &[f32]| {
+        let mut p = col()
+            .key(key)
+            .w(w)
+            .h(h)
+            .gap(5.0)
+            .radius(10.0)
+            .fill(t.bg)
+            .border(1.0, t.card_border)
+            .padding(8.0);
+        for (i, frac) in rows.iter().enumerate() {
+            p = p.child(
+                el().key(format!("{key}-row-{i}"))
+                    .w_full()
+                    .h(5.0)
+                    .radius(2.5)
+                    .fill(t.text.alpha(0.15 - i as f32 * 0.04))
+                    .w_frac(*frac),
+            );
+        }
+        p
+    };
+    el().key("sync")
+        .w_full()
+        .h_full()
+        .fill(t.control_track)
+        .center()
+        .gap(10.0)
+        .child(panel("sync-a", 120.0, 88.0, &[0.75, 1.0, 0.6]))
+        .child(panel("sync-b", 52.0, 64.0, &[0.7, 1.0, 0.55]))
+}
+
+/// The example's grid mock: six tiles fading with distance.
+fn grid(t: &BeuiTheme) -> El {
+    let mut tiles = el()
+        .key("grid")
+        .w_full()
+        .h_full()
+        .fill(t.control_track)
+        .padding(12.0)
+        .grid_columns(&[GridTrack::fr(1.0); 3])
+        .gap(8.0);
+    for i in 0..6 {
+        tiles = tiles.child(
+            el().key(format!("grid-tile-{i}"))
+                .radius(12.0)
+                .fill(t.bg)
+                .border(1.0, t.card_border)
+                .opacity(1.0 - i as f32 * 0.1),
+        );
+    }
+    tiles
+}
+
+/// The example's keys mock: two key caps over a placeholder bar.
+fn keys(t: &BeuiTheme) -> El {
+    col()
+        .key("keys")
+        .w_full()
+        .h_full()
+        .fill(t.control_track)
+        .items_center()
+        .justify_center()
+        .gap(10.0)
+        .child(
+            row()
+                .gap(6.0)
+                .child(
+                    el().key("key-cmd")
+                        .size(40.0, 40.0)
+                        .radius(10.0)
+                        .fill(t.bg)
+                        .border(1.0, t.card_border)
+                        .center()
+                        .child(text("⌘").color(t.text)),
+                )
+                .child(
+                    el().key("key-k")
+                        .size(40.0, 40.0)
+                        .radius(10.0)
+                        .fill(t.bg)
+                        .border(1.0, t.card_border)
+                        .center()
+                        .child(text("K").color(t.text)),
+                ),
+        )
+        .child(
+            el().key("keys-bar")
+                .w(96.0)
+                .h(6.0)
+                .radius(3.0)
+                .fill(t.text.alpha(0.1)),
+        )
+}
+
+/// The example's release mock: the accent surface with the big version.
+fn release(t: &BeuiTheme) -> El {
+    el().key("release")
+        .w_full()
+        .h_full()
+        .fill(t.accent)
+        .center()
+        .child(
+            text("2.0")
+                .font(TextStyle {
+                    size: 40.0,
+                    weight: 500.0,
+                    line_height: 44.0,
+                    tracking: -1.6,
+                    ..type_::BODY
+                })
+                .color(t.on_accent),
+        )
+}
+
+/// beUI's example events: the Lumen release history.
+fn timeline_events(t: &BeuiTheme) -> Vec<TimelineEvent> {
+    vec![
+        TimelineEvent::new("beta", "2025-06-12", "Private beta opens")
+            .media(grid(t))
+            .meta(likes("1,204", t)),
+        TimelineEvent::new("android", "2025-08-03", "Lumen for Android")
+            .media(phone(t))
+            .meta(likes("3,918", t)),
+        TimelineEvent::new("offline", "2025-10-14", "Offline drafts")
+            .media(sync(t))
+            .meta(likes("4,827", t)),
+        TimelineEvent::new("signups", "2025-11-20", "Weekly signups double")
+            .media(chart(
+                &[
+                    4.0, 5.0, 4.0, 6.0, 5.0, 7.0, 6.0, 9.0, 8.0, 12.0, 11.0, 15.0,
+                ],
+                t,
+            ))
+            .meta(likes("6,175", t)),
+        TimelineEvent::new("spaces", "2026-01-09", "Shared spaces")
+            .media(grid(t))
+            .meta(likes("2,640", t)),
+        TimelineEvent::new("command", "2026-03-17", "The command menu")
+            .media(keys(t))
+            .meta(likes("5,302", t)),
+        TimelineEvent::new("rank", "2026-05-28", "Top 10 in productivity")
+            .media(chart(
+                &[
+                    3.0, 4.0, 6.0, 5.0, 8.0, 9.0, 8.0, 11.0, 13.0, 12.0, 14.0, 16.0,
+                ],
+                t,
+            ))
+            .meta(likes("13,916", t)),
+        TimelineEvent::new("two", "2026-08-05", "Lumen 2.0")
+            .media(release(t))
+            .meta(likes("27,130", t)),
+    ]
+}
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
     let t = theme(s.dark);
@@ -136,7 +533,17 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             |s: &mut State, v: bool| s.done = v,
             &t,
         ))
-        .child(text(if s.done { "Task done" } else { "Task open" }).color(t.text_secondary));
+        .child(text(if s.done { "Task done" } else { "Task open" }).color(t.text_secondary))
+        // beUI's theme toggle: the press flips `s.dark` and every colour in
+        // the gallery springs to the new scheme on Rune's motion springs —
+        // the whole-page repaint beUI plays through the View Transition API.
+        .child(theme_toggle(
+            ThemeToggle::new().dark(s.dark),
+            |s: &mut State| {
+                s.dark = !s.dark;
+            },
+            &t,
+        ));
 
     let email_ok = s.email.text.contains('@');
     let fields = col()
@@ -283,33 +690,31 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 
     // beUI's usage example: the details collapsible with a body control that
     // closes it from inside.
-    let details = col()
-        .w(420.0)
-        .child(collapsible(
-            Collapsible::new(
-                "Additional information",
-                col()
-                    .w_full()
-                    .pt(12.0)
-                    .gap(12.0)
-                    .child(
-                        text("Keep extra information tucked away until you need it.")
-                            .color(t.text_secondary)
-                            .wrap(),
-                    )
-                    .child(button(
-                        "Close details",
-                        Button::new()
-                            .size(ButtonSize::Small)
-                            .variant(ButtonVariant::Ghost),
-                        |s: &mut State| s.details_open = false,
-                        &t,
-                    )),
-            )
-            .open(s.details_open),
-            |s: &mut State, open: bool| s.details_open = open,
-            &t,
-        ));
+    let details = col().w(420.0).child(collapsible(
+        Collapsible::new(
+            "Additional information",
+            col()
+                .w_full()
+                .pt(12.0)
+                .gap(12.0)
+                .child(
+                    text("Keep extra information tucked away until you need it.")
+                        .color(t.text_secondary)
+                        .wrap(),
+                )
+                .child(button(
+                    "Close details",
+                    Button::new()
+                        .size(ButtonSize::Small)
+                        .variant(ButtonVariant::Ghost),
+                    |s: &mut State| s.details_open = false,
+                    &t,
+                )),
+        )
+        .open(s.details_open),
+        |s: &mut State, open: bool| s.details_open = open,
+        &t,
+    ));
 
     let rows = accordion(
         Accordion::new([
@@ -317,14 +722,53 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 .description("Collect launch notes, owners, and risks in one compact handoff."),
             AccordionItem::new("checklist", "Launch Checklist")
                 .description("Verify copy, links, analytics, rollback steps, and final approvals."),
-            AccordionItem::new("calendar", "Rollout Calendar")
-                .description("Plan announcements, staging checks, and quiet periods on one timeline."),
+            AccordionItem::new("calendar", "Rollout Calendar").description(
+                "Plan announcements, staging checks, and quiet periods on one timeline.",
+            ),
         ]),
         s.open_row.as_deref(),
         |s: &mut State, v: Option<String>| s.open_row = v,
         &t,
     )
     .w(360.0);
+
+    // beUI's usage example: ratio tabs over the framed picture. The second
+    // bar on screen takes its own matched id and aria-label; the picture is
+    // the painted lakeside scene, cover-cropped and never stretched.
+    let media = col()
+        .gap(12.0)
+        .child(tabs(
+            Tabs::new(RATIO_LABELS)
+                .id("ratio")
+                .label("Aspect ratio")
+                .selected(s.ratio_pick),
+            |s: &mut State, i: usize| s.ratio_pick = i,
+            &t,
+        ))
+        .child(aspect_ratio(
+            AspectRatio::new(RATIOS[s.ratio_pick.min(RATIOS.len() - 1)])
+                .width(400.0)
+                .radius(16.0)
+                .image(
+                    &s.photo,
+                    "A lakeside cabin beneath mountains, reflected in the water",
+                ),
+            &t,
+        ));
+
+    // beUI's preview: the Lumen release history on the drag stage. The stage
+    // gets the gallery column's width; cards take 58% of it (the narrow-stage
+    // branch) so the neighbours stay in view.
+    let history = timeline(
+        Timeline::new(timeline_events(&t))
+            .stage_width(560.0)
+            .height(400.0)
+            .label("Lumen release history"),
+        s.tl_scroll,
+        |s: &mut State, v: f32| s.tl_scroll = v,
+        |s: &mut State, i: usize| s.tl_pick = i,
+        &t,
+    );
 
     let loaders = row()
         .gap(16.0)
@@ -400,41 +844,39 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             ),
         );
 
-    col()
-        .w_full()
-        .h_full()
-        .fill(t.bg)
-        .child(
-            col()
-                .w_full()
-                .h_full()
-                .scroll(ScrollSpec::default())
-                .items_center()
-                .pt(20.0)
-                .pb(24.0)
-                .gap(16.0)
-                .child(title)
-                .child(subtitle)
-                .child(actions)
-                .child(controls)
-                .child(row().gap(24.0).center_y().child(fields).child(input(
-                    Input::new().placeholder("Invite code").width(Some(220.0)),
-                    &s.invite,
-                    |s: &mut State| &mut s.invite,
-                    |_: &mut State, _| {},
-                    &t,
-                )))
-                .child(prefs)
-                .child(crew)
-                .child(deck)
-                .child(trails)
-                .child(pages)
-                .child(alerts)
-                .child(details)
-                .child(rows)
-                .child(loaders)
-                .child(cards),
-        )
+    col().w_full().h_full().fill(t.bg).child(
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec::default())
+            .items_center()
+            .pt(20.0)
+            .pb(24.0)
+            .gap(16.0)
+            .child(title)
+            .child(subtitle)
+            .child(actions)
+            .child(controls)
+            .child(row().gap(24.0).center_y().child(fields).child(input(
+                Input::new().placeholder("Invite code").width(Some(220.0)),
+                &s.invite,
+                |s: &mut State| &mut s.invite,
+                |_: &mut State, _| {},
+                &t,
+            )))
+            .child(prefs)
+            .child(crew)
+            .child(deck)
+            .child(trails)
+            .child(pages)
+            .child(alerts)
+            .child(details)
+            .child(rows)
+            .child(media)
+            .child(history)
+            .child(loaders)
+            .child(cards),
+    )
 }
 
 fn main() {
@@ -460,6 +902,8 @@ fn main() {
             ("alert", |s: &mut State| s.alert_open = true),
             ("details", |s: &mut State| s.details_open = true),
             ("acc", |s: &mut State| s.open_row = Some("checklist".into())),
+            ("square", |s: &mut State| s.ratio_pick = 1),
+            ("portrait", |s: &mut State| s.ratio_pick = 2),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });
