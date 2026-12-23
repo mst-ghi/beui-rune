@@ -5,7 +5,7 @@
 //! radii — so this layer adds those on top of the base theme instead of
 //! replacing it.
 
-use rune::{Color, hex, tok};
+use rune::{Color, hex, oklcha, tok};
 
 /// beUI accent (indigo). Initial value; to be matched pixel-exact with the beUI.dev palette.
 pub const ACCENT: &str = "#6366f1";
@@ -34,6 +34,10 @@ pub struct BeuiTheme {
     pub bg: Color,
     pub card: Color,
     pub card_border: Color,
+    /// Hover step of the card border ramp — beUI's `border-border-strong`,
+    /// shown when an interactive card is hovered. Provisional, like every
+    /// color here: to be matched pixel-exact with the beUI.dev palette.
+    pub card_border_strong: Color,
     pub text: Color,
     pub text_secondary: Color,
     pub separator: Color,
@@ -60,6 +64,11 @@ pub fn theme(dark: bool) -> BeuiTheme {
         bg: t.bg,
         card: t.card,
         card_border: t.card_border,
+        card_border_strong: if dark {
+            oklcha(1.0, 0.0, 0.0, 0.16)
+        } else {
+            oklcha(0.0, 0.0, 0.0, 0.22)
+        },
         text: t.text,
         text_secondary: t.text_secondary,
         separator: t.separator,

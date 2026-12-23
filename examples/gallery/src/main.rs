@@ -7,10 +7,9 @@
 #![forbid(unsafe_code)]
 
 use beui::{
-    Avatar, AvatarGroup, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, CardFooter,
-    CardHeader, CardSize, CardVariant, Checkbox, Input, Loader, LoaderVariant, RadioGroup, Switch,
-    Tabs, avatar_group, badge, button, card, card_footer, card_header, checkbox, input, loader,
-    radio_group, switch, tabs, theme,
+    Avatar, AvatarGroup, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, CardHeader,
+    CardSize, CardVariant, Checkbox, Input, RadioGroup, Switch, avatar_group, badge, button, card,
+    card_content, card_footer, card_header, checkbox, input, radio_group, switch, theme,
 };
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, row, text};
@@ -28,11 +27,8 @@ struct State {
     locked: rune::TextEdit,
     touched: bool,
     hovered_avatar: Option<usize>,
-    tab: usize,
-    picked: bool,
+    card_picked: bool,
 }
-
-const DECK: [&str; 3] = ["Overview", "Details", "Activity"];
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
     let t = theme(s.dark);
@@ -185,88 +181,58 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .color(t.text_secondary),
         );
 
-    let deck = row()
-        .gap(12.0)
-        .center_y()
-        .child(tabs(
-            Tabs::new(DECK).selected(s.tab),
-            |s: &mut State, i: usize| s.tab = i,
-            &t,
-        ))
-        .child(text(format!("Deck: {}", DECK[s.tab.min(DECK.len() - 1)])).color(t.text_secondary));
-
-    let loaders = row()
-        .gap(16.0)
-        .center_y()
-        .child(loader(Loader::new(), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Dots), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Bars), &t))
-        .child(loader(
-            Loader::new().variant(LoaderVariant::DotMatrix).size(28.0),
-            &t,
-        ))
-        .child(loader(Loader::new().variant(LoaderVariant::Comet), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Helix), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Newton), &t))
-        .child(loader(
-            Loader::new().variant(LoaderVariant::Dither).size(24.0),
-            &t,
-        ))
-        .child(loader(Loader::new().color(t.accent).size(40.0), &t));
-
     let cards = row()
         .gap(16.0)
         .child(
             card(
-                Card::new()
-                    .variant(CardVariant::Muted)
-                    .size(CardSize::Compact)
-                    .width(260.0),
+                Card::new().interactive(true).selected(s.card_picked),
+                |s: &mut State| s.card_picked = !s.card_picked,
                 &t,
             )
+            .w(280.0)
             .child(card_header(
-                CardHeader::new("Crew kit")
-                    .description("Muted surface, compact scale.")
-                    .size(CardSize::Compact),
+                CardSize::Default,
+                CardHeader::new("Warp drive").description(if s.card_picked {
+                    "Engaged — the whole card springs when pressed."
+                } else {
+                    "Press anywhere on the card to engage the drive."
+                }),
                 &t,
             ))
-            .child(
-                card_footer(CardFooter::new().size(CardSize::Compact))
-                    .child(text("Static shell").color(t.text_secondary)),
-            ),
+            .child(card_footer(
+                CardSize::Default,
+                [badge(
+                    Badge::new(if s.card_picked { "Engaged" } else { "Idle" })
+                        .dot(true)
+                        .variant(if s.card_picked {
+                            BadgeVariant::Accent
+                        } else {
+                            BadgeVariant::Neutral
+                        }),
+                    &t,
+                )],
+            )),
         )
         .child(
             card(
                 Card::new()
-                    .interactive(true)
-                    .selected(s.picked)
-                    .size(CardSize::Compact)
-                    .width(260.0),
+                    .variant(CardVariant::Muted)
+                    .size(CardSize::Compact),
+                |_: &mut State| {},
                 &t,
             )
-            .on_press(|s: &mut State| s.picked = !s.picked)
+            .w(280.0)
             .child(card_header(
-                CardHeader::new("Team plan")
-                    .description(if s.picked {
-                        "Selected — the accent ring is on."
-                    } else {
-                        "Tap the card to select it."
-                    })
-                    .action(badge(
-                        Badge::new("Beta").dot(true).variant(BadgeVariant::Neutral),
-                        &t,
-                    ))
-                    .size(CardSize::Compact),
+                CardSize::Compact,
+                CardHeader::new("Quiet card")
+                    .description("Muted surface, compact insets.")
+                    .action(badge(Badge::new("Beta"), &t)),
                 &t,
             ))
-            .child(
-                card_footer(CardFooter::new().size(CardSize::Compact)).child(button(
-                    if s.picked { "Unpick" } else { "Pick" },
-                    Button::new().size(ButtonSize::Small),
-                    |s: &mut State| s.picked = !s.picked,
-                    &t,
-                )),
-            ),
+            .child(card_content(
+                CardSize::Compact,
+                text("Parts pad themselves to match.").color(t.text_secondary),
+            )),
         );
 
     col()
@@ -288,8 +254,6 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         )))
         .child(prefs)
         .child(crew)
-        .child(deck)
-        .child(loaders)
         .child(cards)
 }
 
@@ -309,9 +273,8 @@ fn main() {
                 s.invite.text = "BEUI-2026".into();
             }),
             ("crew-hover", |s: &mut State| s.hovered_avatar = Some(2)),
-            ("tab", |s: &mut State| s.tab = 2),
-            ("picked", |s: &mut State| s.picked = true),
+            ("card-picked", |s: &mut State| s.card_picked = true),
         ],
-        ..AppSpec::new("beUI Gallery", (640.0, 696.0), State::default, view)
+        ..AppSpec::new("beUI Gallery", (640.0, 540.0), State::default, view)
     });
 }
