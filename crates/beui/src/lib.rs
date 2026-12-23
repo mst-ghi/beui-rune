@@ -21,6 +21,7 @@
 
 pub mod avatar;
 pub mod badge;
+pub mod breadcrumb;
 pub mod button;
 pub mod card;
 pub mod checkbox;
@@ -34,6 +35,7 @@ pub mod theme;
 
 pub use avatar::{Avatar, AvatarGroup, avatar_group};
 pub use badge::{Badge, BadgeVariant, badge};
+pub use breadcrumb::{Breadcrumb, breadcrumb};
 pub use button::{Button, ButtonSize, ButtonVariant, button};
 pub use card::{
     Card, CardContent, CardFooter, CardHeader, CardSize, CardVariant, card, card_content,

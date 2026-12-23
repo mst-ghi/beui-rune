@@ -45,7 +45,7 @@ unlocks the next whole group:
 | Select / Combobox / Multi Select | field + overlay list (needs Tier 3 popup anchor) | Planned |
 | Badge / Animated Badge | small `el` + scale spring on value change | Ported (validated: compile + headless test) |
 | Avatar Group | `row` + negative `ml` overlap, `hover_scale` pop, `paint_order` lift | Ported (validated: compile + headless test) |
-| Animated Breadcrumb | `row` + `El::matched` for the active pill | Planned |
+| Animated Breadcrumb | `row` + `El::matched` for the active pill | Ported (validated: compile + headless test) |
 | Animated Pagination | `row` + shared-layout pill | Planned |
 | Tabs | `row` + `El::matched` indicator | Ported (validated: compile + headless test) |
 | Card | `col` shell + part-owned insets, `hover_border` + `press_scale(0.985)`, selected ring via `box_shadow` spread | Ported (validated: compile + headless test) |
