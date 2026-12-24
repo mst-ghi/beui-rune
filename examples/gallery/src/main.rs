@@ -10,15 +10,17 @@ use beui::{
     Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
     BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
     CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, DigitSwap, Input, Loader,
-    LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Split, Switch, Table,
-    TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, Timeline, TimelineEvent,
-    accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer,
-    card_header, checkbox, collapsible, digit_swap, input, loader, pagination, radio_group, switch,
-    table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker, timeline,
+    LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Split, SplitFlapBoard, Switch,
+    Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, Timeline,
+    TimelineEvent, accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card,
+    card_footer, card_header, checkbox, collapsible, digit_swap, input, loader, pagination,
+    radio_group, split_flap, switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle,
+    ticker, timeline,
 };
 use rune::tok::type_;
 use rune::{
-    AppSpec, Color, Cx, El, GridTrack, Pixels, ScrollSpec, TextStyle, col, el, row, spacer, text,
+    AppSpec, Color, Cx, El, GridTrack, Pixels, ScrollSpec, TextStyle, Tx, col, el, row, spacer,
+    text,
 };
 
 struct State {
@@ -52,11 +54,16 @@ struct State {
     table_sort: Option<SortState>,
     table_selected: Vec<String>,
     table_loading: bool,
+    /// beUI's split-flap demo: a departures board — twelve flap columns (four
+    /// rows of time / destination / status) cycling the demo's snapshots.
+    departures: Vec<SplitFlapBoard>,
+    dep_board: usize,
+    dep_last: f64,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State {
+        let mut state = State {
             dark: false,
             on: false,
             done: false,
@@ -88,7 +95,23 @@ impl Default for State {
             table_sort: None,
             table_selected: vec!["S-04".into()],
             table_loading: false,
-        }
+            departures: (0..4)
+                .flat_map(|r| {
+                    (0..3).map(move |c| {
+                        SplitFlapBoard::new("")
+                            .key(format!("dep-{r}-{c}"))
+                            .length(DEP_COLS[c])
+                            .delay(r as f32 * 0.12)
+                    })
+                })
+                .collect(),
+            dep_board: 0,
+            dep_last: 0.0,
+        };
+        // beUI's demo mounts the tiles blank (initialValue "") so the first
+        // snapshot flips in; the poll's first tick stamps it.
+        set_departures(&mut state);
+        state
     }
 }
 
@@ -99,6 +122,58 @@ const RATIO_LABELS: [&str; 3] = ["16:9", "1:1", "9:16"];
 const RATIOS: [f32; 3] = [16.0 / 9.0, 1.0, 9.0 / 16.0];
 /// beUI's DigitSwap example shape: a code whose trailing digits change.
 const CODES: [&str; 3] = ["GATE 07", "BERTH 14", "DOCK 3B"];
+
+/// beUI's split-flap demo: a departures board cycling three snapshots of the
+/// same four flights, its columns five tiles of time and eight of the rest.
+const DEP_COLS: [usize; 3] = [5, 8, 8];
+const DEP_SNAPSHOTS: [[[&str; 3]; 4]; 3] = [
+    [
+        ["08:15", "LISBON", "BOARDING"],
+        ["08:40", "OSLO", "ON TIME"],
+        ["09:05", "KYOTO", "DELAYED"],
+        ["09:30", "DENVER", "ON TIME"],
+    ],
+    [
+        ["08:40", "OSLO", "BOARDING"],
+        ["09:05", "KYOTO", "DELAYED"],
+        ["09:30", "DENVER", "ON TIME"],
+        ["09:55", "NAIROBI", "ON TIME"],
+    ],
+    [
+        ["09:05", "KYOTO", "GATE 12"],
+        ["09:30", "DENVER", "BOARDING"],
+        ["09:55", "NAIROBI", "ON TIME"],
+        ["10:20", "SANTIAGO", "CANCELED"],
+    ],
+];
+/// beUI's demo interval: the board flips to the next snapshot every 4.5 s.
+const DEP_CYCLE_SECS: f64 = 4.5;
+
+/// Points the twelve flap columns at the cycling snapshot's texts.
+fn set_departures(s: &mut State) {
+    for r in 0..4 {
+        for c in 0..3 {
+            s.departures[r * 3 + c].set(DEP_SNAPSHOTS[s.dep_board][r][c]);
+        }
+    }
+}
+
+/// The gallery's poll: drives the departure board's drum clocks and cycles
+/// its snapshots every 4.5 s, beUI's demo's own setInterval. Returns whether
+/// anything moved so the runtime only re-renders while a board runs.
+fn flap_poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let mut moved = false;
+    if now - s.dep_last >= DEP_CYCLE_SECS {
+        s.dep_last = now;
+        s.dep_board = (s.dep_board + 1) % DEP_SNAPSHOTS.len();
+        set_departures(s);
+        moved = true;
+    }
+    for board in &mut s.departures {
+        moved |= board.tick(now, tx);
+    }
+    moved
+}
 
 /// beUI's example picture — "A lakeside cabin beneath mountains, reflected in
 /// the water" — painted procedurally so the gallery ships no assets: a dusk
@@ -1038,6 +1113,40 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 ),
         );
 
+    // beUI's split-flap demo: a departures board — three flap columns per
+    // row (time, destination, status) whose tiles flipped in blank on mount
+    // and cycle the demo's snapshots every 4.5 s (the poll's own interval),
+    // each row a 0.12 s beat behind the one above it. The column labels sit
+    // over the fixed tile counts so the rows line up.
+    let dep_tile = 13.0_f32;
+    let dep_gap = 0.1 * dep_tile;
+    let col_w = |tiles: usize| tiles as f32 * dep_tile + (tiles - 1) as f32 * dep_gap;
+    let dep_head = |label: &str, tiles: usize| {
+        el().w(col_w(tiles))
+            .child(text(label).font(type_::LABEL).color(t.text_secondary))
+    };
+    let dep_row = |s: &State, t: &BeuiTheme, r: usize| {
+        row()
+            .gap(0.6 * dep_tile)
+            .child(split_flap(&s.departures[r * 3], t))
+            .child(split_flap(&s.departures[r * 3 + 1], t))
+            .child(split_flap(&s.departures[r * 3 + 2], t))
+    };
+    let departures = col()
+        .gap(0.3 * dep_tile)
+        .w(420.0)
+        .child(
+            row()
+                .gap(0.6 * dep_tile)
+                .child(dep_head("Time", 5))
+                .child(dep_head("Destination", 8))
+                .child(dep_head("Status", 8)),
+        )
+        .child(dep_row(s, &t, 0))
+        .child(dep_row(s, &t, 1))
+        .child(dep_row(s, &t, 2))
+        .child(dep_row(s, &t, 3));
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -1144,6 +1253,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(history)
             .child(numbers)
             .child(reveal)
+            .child(departures)
             .child(grid)
             .child(loaders)
             .child(cards),
@@ -1152,6 +1262,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 
 fn main() {
     rune::run(AppSpec::<State> {
+        poll: Some(flap_poll),
         scenes: &[
             ("dark", |s: &mut State| s.dark = true),
             ("on", |s: &mut State| s.on = true),
@@ -1179,6 +1290,11 @@ fn main() {
             ("berth", |s: &mut State| s.code = 1),
             ("dock", |s: &mut State| s.code = 2),
             ("cascade", |s: &mut State| s.phrase = 1),
+            ("departures", |s: &mut State| {
+                s.dep_board = 1;
+                s.dep_last = 0.0;
+                set_departures(s);
+            }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });
