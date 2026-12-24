@@ -17,6 +17,9 @@ const MARK_THICKNESS: f32 = 2.2;
 #[derive(Clone, Debug)]
 pub struct Checkbox {
     checked: bool,
+    /// Partly-on: some of what this box controls is selected (beUI's
+    /// `indeterminate`, announced as mixed and drawn as a dash).
+    indeterminate: bool,
     disabled: bool,
     spring: Spring,
 }
@@ -25,6 +28,7 @@ impl Default for Checkbox {
     fn default() -> Self {
         Checkbox {
             checked: false,
+            indeterminate: false,
             disabled: false,
             spring: motion::SPRINGY,
         }
@@ -40,6 +44,13 @@ impl Checkbox {
     /// Sets the checked state.
     pub fn checked(mut self, checked: bool) -> Checkbox {
         self.checked = checked;
+        self
+    }
+
+    /// Shows a dash for a partly selected group and announces mixed (beUI's
+    /// `indeterminate`); pressing still reports `!checked`.
+    pub fn indeterminate(mut self, indeterminate: bool) -> Checkbox {
+        self.indeterminate = indeterminate;
         self
     }
 
@@ -73,7 +84,7 @@ pub fn checkbox<S: 'static>(
     let (size, radius) = (20.0, 6.0);
     let (fill, hover, press, border, mark) = colors(cfg.checked, cfg.disabled, t);
     let new_value = !cfg.checked;
-    let box_el = el()
+    let mut box_el = el()
         .key("checkbox")
         .role("checkbox")
         .label(label)
@@ -85,27 +96,41 @@ pub fn checkbox<S: 'static>(
         .border(1.5, border)
         .motion(cfg.spring)
         .hover_fill(hover)
-        .press_fill(press)
-        .child(
-            el().key("check")
-                .size(size, size)
-                .scale(if cfg.checked { 1.0 } else { 0.0 })
-                .scale_motion(cfg.spring)
-                .child(mark_bar(
-                    5.0,
-                    std::f32::consts::FRAC_PI_4,
-                    4.25,
-                    11.15,
-                    mark,
-                ))
-                .child(mark_bar(
-                    9.2,
-                    -std::f32::consts::FRAC_PI_4,
-                    7.15,
-                    9.65,
-                    mark,
-                )),
-        );
+        .press_fill(press);
+    if cfg.indeterminate {
+        box_el = box_el.checked_mixed();
+    }
+    box_el = box_el.child(
+        el().key("check")
+            .size(size, size)
+            .scale(if cfg.checked || cfg.indeterminate {
+                1.0
+            } else {
+                0.0
+            })
+            .scale_motion(cfg.spring)
+            .child(if cfg.indeterminate {
+                // beUI's INDETERMINATE_PATH: one dash across the middle.
+                mark_bar(12.0, 0.0, 4.0, 8.9, mark).key("check-dash")
+            } else {
+                el().key("check-mark")
+                    .size(size, size)
+                    .child(mark_bar(
+                        5.0,
+                        std::f32::consts::FRAC_PI_4,
+                        4.25,
+                        11.15,
+                        mark,
+                    ))
+                    .child(mark_bar(
+                        9.2,
+                        -std::f32::consts::FRAC_PI_4,
+                        7.15,
+                        9.65,
+                        mark,
+                    ))
+            }),
+    );
     if cfg.disabled {
         box_el
     } else {
