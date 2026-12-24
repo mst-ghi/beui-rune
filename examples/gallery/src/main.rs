@@ -9,11 +9,12 @@
 use beui::{
     Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
     BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
-    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, Input, Loader,
-    LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Switch, Tabs, TableColumn,
-    Table, ThemeToggle, Timeline, TimelineEvent, accordion, alert, aspect_ratio, avatar_group,
-    badge, breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, input,
-    loader, pagination, radio_group, switch, table, tabs, theme, theme_toggle, timeline,
+    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, DigitSwap, Input,
+    Loader, LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Switch, Tabs,
+    TableColumn, Table, Ticker, ThemeToggle, Timeline, TimelineEvent, accordion, alert,
+    aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer, card_header,
+    checkbox, collapsible, digit_swap, input, loader, pagination, radio_group, switch, table,
+    tabs, theme, theme_toggle, ticker, timeline,
 };
 use rune::tok::type_;
 use rune::{
@@ -43,6 +44,8 @@ struct State {
     photo: Pixels,
     tl_scroll: f32,
     tl_pick: usize,
+    num: i64,
+    code: usize,
     table_rows: Vec<Vec<String>>,
     table_sort: Option<SortState>,
     table_selected: Vec<String>,
@@ -75,6 +78,8 @@ impl Default for State {
             photo: lakeside(),
             tl_scroll: 0.0,
             tl_pick: 0,
+            num: 1234,
+            code: 0,
             table_rows: shipments(48),
             table_sort: None,
             table_selected: vec!["S-04".into()],
@@ -88,6 +93,8 @@ const PATH: [&str; 4] = ["Station", "Fleet", "Warp cores", "Specs"];
 /// beUI's usage example: ratio tabs over the framed picture.
 const RATIO_LABELS: [&str; 3] = ["16:9", "1:1", "9:16"];
 const RATIOS: [f32; 3] = [16.0 / 9.0, 1.0, 9.0 / 16.0];
+/// beUI's DigitSwap example shape: a code whose trailing digits change.
+const CODES: [&str; 3] = ["GATE 07", "BERTH 14", "DOCK 3B"];
 
 /// beUI's example picture — "A lakeside cabin beneath mountains, reflected in
 /// the water" — painted procedurally so the gallery ships no assets: a dusk
@@ -876,6 +883,85 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         &t,
     );
 
+    // beUI's number animation: the rolling ticker counts the demo's warp
+    // cores in slot-machine columns — a change rolls the ones place through
+    // every face it passes and grows the number to the left on "999" →
+    // "1,000" — while the fixed-slot swap slides the docking code's changed
+    // glyphs through their slots, the trailing two riding the accent.
+    let num_font = TextStyle {
+        size: 28.0,
+        weight: 500.0,
+        line_height: 34.0,
+        tracking: -0.5,
+        ..type_::BODY
+    };
+    let numbers = col()
+        .gap(12.0)
+        .w(420.0)
+        .child(
+            row()
+                .gap(10.0)
+                .center_y()
+                .child(
+                    button(
+                        "-",
+                        Button::new()
+                            .size(ButtonSize::Small)
+                            .variant(ButtonVariant::Secondary),
+                        |s: &mut State| s.num = (s.num - 1).max(0),
+                        &t,
+                    )
+                    .key("num-dec"),
+                )
+                .child(
+                    ticker(
+                        Ticker::new(s.num as f64)
+                            .key("count")
+                            .prefix("#")
+                            .grouped(true)
+                            .font(num_font),
+                        &t,
+                    ),
+                )
+                .child(
+                    button(
+                        "+",
+                        Button::new()
+                            .size(ButtonSize::Small)
+                            .variant(ButtonVariant::Secondary),
+                        |s: &mut State| s.num += 1,
+                        &t,
+                    )
+                    .key("num-inc"),
+                ),
+        )
+        .child(
+            row()
+                .gap(10.0)
+                .center_y()
+                .child(
+                    digit_swap(
+                        DigitSwap::new(CODES[s.code.min(CODES.len() - 1)])
+                            .key("code")
+                            .suffix_length(2)
+                            .suffix_color(t.accent)
+                            .font(type_::TITLE),
+                        &t,
+                    ),
+                )
+                .child(
+                    button(
+                        "Next code",
+                        Button::new()
+                            .size(ButtonSize::Small)
+                            .variant(ButtonVariant::Ghost),
+                        |s: &mut State| s.code = (s.code + 1) % CODES.len(),
+                        &t,
+                    )
+                    .key("code-next"),
+                ),
+        );
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -980,6 +1066,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(rows)
             .child(media)
             .child(history)
+            .child(numbers)
             .child(grid)
             .child(loaders)
             .child(cards),
@@ -1011,6 +1098,9 @@ fn main() {
             ("acc", |s: &mut State| s.open_row = Some("checklist".into())),
             ("square", |s: &mut State| s.ratio_pick = 1),
             ("portrait", |s: &mut State| s.ratio_pick = 2),
+            ("count", |s: &mut State| s.num = 987_654),
+            ("berth", |s: &mut State| s.code = 1),
+            ("dock", |s: &mut State| s.code = 2),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });

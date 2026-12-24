@@ -61,7 +61,7 @@ unlocks the next whole group:
 
 | Component | Rune mapping | Status |
 | --- | --- | --- |
-| Number Animation | rune-kit `RollingText` (`examples/odometer`) | Planned |
+| Number Animation | the section's rolling ticker + DigitSwap: each digit is an invisible in-flow sizer plus an absolute reel of faces 0–9 shifted by `El::offset` to −digit × line on beUI's 0.9 s `ease-out` tween (`Curve::tween_proportional`), slots keyed by place from the right so "9" → "10" keeps the ones column rolling and mounts the tens beside it while "10" → "9" drops it outright, soft edge mask clamped clear of the resting cap height (rune-kit's wheel trick); DigitSwap rides the alert's `child_exit` swap idiom (±45 % slide + fade on the 0.18 s swap curve, `enter_delay(position × stagger)`, accent-tinted suffix); deferred: the count-up (`AnimatedNumber` re-renders `format(display)` every frame — Rune's `LiveText` idiom is a background-thread clock, not deterministic under the headless runtime), the viewport/mount flourishes (`startOnView`/`animateOnMount`/stagger-on-first-roll need mount memory) and the blur roll (a per-glyph filter lane) | Ported (validated: compile + headless test) |
 | Text Animation | per-char keyed children + staggered springs | Planned |
 | Split-Flap | per-char rotation flip — verify transform support first | Planned |
 | Marquee | `Live` offset loop (see `examples/live-values`) | Planned |
