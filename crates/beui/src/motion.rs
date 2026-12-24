@@ -33,6 +33,15 @@ pub const SPRING_LAYOUT: Spring = Spring::new(0.2565, -0.0814);
 /// 0.2172 s, bounce 1/ζ − 1 ≈ 0.0604.
 pub const SPRING_SWAP: Spring = Spring::new(0.2172, 0.0604);
 
+/// beUI's TextReveal rise spring (`components/motion/text-reveal.tsx`:
+/// stiffness 140 / damping 26 / mass 1.2 — "slower and heavier than the UI
+/// springs on purpose: a headline reveal should drift in over a beat, not
+/// snap like a control") resolved to Rune's perceptual spring:
+/// ω = √(k/m) = √(140/1.2) ≈ 10.8012 rad/s, ζ = c / 2√(km) ≈ 1.0030
+/// (critically damped, no overshoot by design), duration 2π/ω ≈ 0.5817 s,
+/// bounce 1/ζ − 1 ≈ −0.0030.
+pub const SPRING_REVEAL: Spring = Spring::new(0.5817, -0.0030);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,6 +55,7 @@ mod tests {
             ("SMOOTH", SMOOTH),
             ("SPRING_LAYOUT", SPRING_LAYOUT),
             ("SPRING_SWAP", SPRING_SWAP),
+            ("SPRING_REVEAL", SPRING_REVEAL),
         ] {
             assert!(s.duration > 0.0, "{name} duration must be positive");
             assert!(
