@@ -9,12 +9,12 @@
 use beui::{
     Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
     BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
-    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, DigitSwap, Input,
-    Loader, LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Switch, Tabs,
-    TableColumn, Table, Ticker, ThemeToggle, Timeline, TimelineEvent, accordion, alert,
-    aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer, card_header,
-    checkbox, collapsible, digit_swap, input, loader, pagination, radio_group, switch, table,
-    tabs, theme, theme_toggle, ticker, timeline,
+    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, DigitSwap, Input, Loader,
+    LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Split, Switch, Table,
+    TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, Timeline, TimelineEvent,
+    accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer,
+    card_header, checkbox, collapsible, digit_swap, input, loader, pagination, radio_group, switch,
+    table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker, timeline,
 };
 use rune::tok::type_;
 use rune::{
@@ -46,6 +46,8 @@ struct State {
     tl_pick: usize,
     num: i64,
     code: usize,
+    reveal: u32,
+    phrase: usize,
     table_rows: Vec<Vec<String>>,
     table_sort: Option<SortState>,
     table_selected: Vec<String>,
@@ -80,6 +82,8 @@ impl Default for State {
             tl_pick: 0,
             num: 1234,
             code: 0,
+            reveal: 0,
+            phrase: 0,
             table_rows: shipments(48),
             table_sort: None,
             table_selected: vec!["S-04".into()],
@@ -913,16 +917,14 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     )
                     .key("num-dec"),
                 )
-                .child(
-                    ticker(
-                        Ticker::new(s.num as f64)
-                            .key("count")
-                            .prefix("#")
-                            .grouped(true)
-                            .font(num_font),
-                        &t,
-                    ),
-                )
+                .child(ticker(
+                    Ticker::new(s.num as f64)
+                        .key("count")
+                        .prefix("#")
+                        .grouped(true)
+                        .font(num_font),
+                    &t,
+                ))
                 .child(
                     button(
                         "+",
@@ -939,16 +941,14 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             row()
                 .gap(10.0)
                 .center_y()
-                .child(
-                    digit_swap(
-                        DigitSwap::new(CODES[s.code.min(CODES.len() - 1)])
-                            .key("code")
-                            .suffix_length(2)
-                            .suffix_color(t.accent)
-                            .font(type_::TITLE),
-                        &t,
-                    ),
-                )
+                .child(digit_swap(
+                    DigitSwap::new(CODES[s.code.min(CODES.len() - 1)])
+                        .key("code")
+                        .suffix_length(2)
+                        .suffix_color(t.accent)
+                        .font(type_::TITLE),
+                    &t,
+                ))
                 .child(
                     button(
                         "Next code",
@@ -959,6 +959,82 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                         &t,
                     )
                     .key("code-next"),
+                ),
+        );
+
+    // beUI's text reveal: the headline rises word by word on the heavier
+    // reveal spring while each word unblurs, the subline drifts in behind a
+    // 0.9 s lead delay with a lighter 6 px blur (Rune's Gaussian lane clamps
+    // it to 4) and a 20 % rise, and the char line animates one letter at a
+    // time inside its word groups. Rune lands the first paint settled, so the
+    // Replay button re-keys the three reveals — beUI's demo's own replay —
+    // and the cascade rolls its phrase letters left to right on Next phrase.
+    let phrases: [&str; 3] = ["Install skills", "Open settings", "Ship updates"];
+    let reveal_font = TextStyle {
+        size: 32.0,
+        weight: 600.0,
+        line_height: 38.0,
+        tracking: -1.0,
+        ..type_::BODY
+    };
+    let replay = s.reveal.to_string();
+    let reveal = col()
+        .gap(10.0)
+        .w(420.0)
+        .child(text_reveal(
+            TextReveal::new("Motion that feels")
+                .line("considered.")
+                .key("head")
+                .font(reveal_font)
+                .animation_key(replay.clone()),
+            &t,
+        ))
+        .child(text_reveal(
+            TextReveal::new("Word by word, with a soft blur.")
+                .key("sub")
+                .delay(0.9)
+                .stagger(0.05)
+                .blur(6.0)
+                .y_offset(beui::YTravel::Fraction(0.2))
+                .animation_key(replay.clone()),
+            &t,
+        ))
+        .child(text_reveal(
+            TextReveal::new("Letter by letter.")
+                .key("chars")
+                .split(Split::Char)
+                .animation_key(replay),
+            &t,
+        ))
+        .child(text_cascade(
+            TextCascade::new(phrases[s.phrase.min(phrases.len() - 1)]).key("phrase"),
+            &t,
+        ))
+        .child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    button(
+                        "Replay reveal",
+                        Button::new()
+                            .size(ButtonSize::Small)
+                            .variant(ButtonVariant::Ghost),
+                        |s: &mut State| s.reveal += 1,
+                        &t,
+                    )
+                    .key("reveal-replay"),
+                )
+                .child(
+                    button(
+                        "Next phrase",
+                        Button::new()
+                            .size(ButtonSize::Small)
+                            .variant(ButtonVariant::Ghost),
+                        move |s: &mut State| s.phrase = (s.phrase + 1) % phrases.len(),
+                        &t,
+                    )
+                    .key("phrase-next"),
                 ),
         );
 
@@ -1067,6 +1143,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(media)
             .child(history)
             .child(numbers)
+            .child(reveal)
             .child(grid)
             .child(loaders)
             .child(cards),
@@ -1101,6 +1178,7 @@ fn main() {
             ("count", |s: &mut State| s.num = 987_654),
             ("berth", |s: &mut State| s.code = 1),
             ("dock", |s: &mut State| s.code = 2),
+            ("cascade", |s: &mut State| s.phrase = 1),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });
