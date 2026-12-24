@@ -9,11 +9,11 @@
 use beui::{
     Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
     BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
-    CardHeader, CardSize, CardVariant, Checkbox, Collapsible, Input, Loader, LoaderVariant,
-    Pagination, RadioGroup, Switch, Tabs, ThemeToggle, Timeline, TimelineEvent, accordion, alert,
-    aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer, card_header,
-    checkbox, collapsible, input, loader, pagination, radio_group, switch, tabs, theme,
-    theme_toggle, timeline,
+    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, Input, Loader,
+    LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Switch, Tabs, TableColumn,
+    Table, ThemeToggle, Timeline, TimelineEvent, accordion, alert, aspect_ratio, avatar_group,
+    badge, breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, input,
+    loader, pagination, radio_group, switch, table, tabs, theme, theme_toggle, timeline,
 };
 use rune::tok::type_;
 use rune::{
@@ -43,6 +43,10 @@ struct State {
     photo: Pixels,
     tl_scroll: f32,
     tl_pick: usize,
+    table_rows: Vec<Vec<String>>,
+    table_sort: Option<SortState>,
+    table_selected: Vec<String>,
+    table_loading: bool,
 }
 
 impl Default for State {
@@ -71,6 +75,10 @@ impl Default for State {
             photo: lakeside(),
             tl_scroll: 0.0,
             tl_pick: 0,
+            table_rows: shipments(48),
+            table_sort: None,
+            table_selected: vec!["S-04".into()],
+            table_loading: false,
         }
     }
 }
@@ -463,6 +471,34 @@ fn timeline_events(t: &BeuiTheme) -> Vec<TimelineEvent> {
     ]
 }
 
+/// The table's columns (beUI's usage shape: sortable crate name, status,
+/// right-aligned numeric qty).
+fn table_columns() -> Vec<TableColumn> {
+    vec![
+        TableColumn::new("crate", "Crate").sortable(true),
+        TableColumn::new("status", "Status").width(120.0),
+        TableColumn::new("qty", "Qty")
+            .sortable(true)
+            .align(CellAlign::Right)
+            .width(72.0),
+    ]
+}
+
+/// Deterministic shipment rows: 48 to start, another page appended each time
+/// the table's end-reached callback fires, capped so the demo stays bounded.
+fn shipments(count: usize) -> Vec<Vec<String>> {
+    let statuses = ["In transit", "Delivered", "Packing", "Hold"];
+    (0..count)
+        .map(|i| {
+            vec![
+                format!("S-{:02}", i + 1),
+                statuses[i % statuses.len()].to_string(),
+                (1 + (i * 7) % 24).to_string(),
+            ]
+        })
+        .collect()
+}
+
 fn view(s: &State, _: &mut Cx<State>) -> El {
     let t = theme(s.dark);
     let title = text("beUI on Rune").font(type_::TITLE).color(t.text);
@@ -770,6 +806,76 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         &t,
     );
 
+    // beUI's data table: 48 virtualized shipment rows in a 320 pt viewport,
+    // sortable by crate and qty, rows selectable with a select-all header
+    // (mixed while the demo's one row is on), and another page of rows
+    // arriving each time the scroll lands in the bottom four.
+    let all_selected = s.table_selected.len() == s.table_rows.len();
+    let some_selected = !s.table_selected.is_empty() && !all_selected;
+    let grid = table(
+        Table::new(table_columns())
+            .height(320.0)
+            .row_height(44.0)
+            .selectable(true)
+            .sort(s.table_sort.clone())
+            .all_selected(all_selected)
+            .some_selected(some_selected)
+            .loading(s.table_loading)
+            .label("Shipments"),
+        s.table_rows.len(),
+        |s: &State, i| s.table_rows[i][0].clone(),
+        |s: &State, i| s.table_rows[i].clone(),
+        |s: &State, i| s.table_selected.contains(&s.table_rows[i][0]),
+        |s: &mut State, sort| {
+            s.table_sort = sort;
+            if let Some(sort) = &s.table_sort {
+                let col = match sort.key.as_str() {
+                    "qty" => 2usize,
+                    _ => 0,
+                };
+                let numeric = col == 2;
+                s.table_rows.sort_by(|a, b| {
+                    let ord = if numeric {
+                        a[col]
+                            .parse::<u32>()
+                            .unwrap_or(0)
+                            .cmp(&b[col].parse::<u32>().unwrap_or(0))
+                    } else {
+                        a[col].cmp(&b[col])
+                    };
+                    if sort.direction == SortDirection::Asc {
+                        ord
+                    } else {
+                        ord.reverse()
+                    }
+                });
+            }
+        },
+        |s: &mut State, id: &str| {
+            if let Some(p) = s.table_selected.iter().position(|x| x == id) {
+                s.table_selected.remove(p);
+            } else {
+                s.table_selected.push(id.to_string());
+            }
+        },
+        |s: &mut State, all: bool| {
+            s.table_selected.clear();
+            if all {
+                for r in &s.table_rows {
+                    s.table_selected.push(r[0].clone());
+                }
+            }
+        },
+        |s: &mut State| {
+            if s.table_rows.len() < 200 {
+                let next = shipments(s.table_rows.len() + 24);
+                let add: Vec<Vec<String>> = next[s.table_rows.len()..].to_vec();
+                s.table_rows.extend(add);
+            }
+        },
+        &t,
+    );
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -874,6 +980,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(rows)
             .child(media)
             .child(history)
+            .child(grid)
             .child(loaders)
             .child(cards),
     )
