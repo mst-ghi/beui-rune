@@ -49,6 +49,17 @@ pub const SPRING_PRESS: Spring = Spring::new(0.4353, 0.1547);
 /// bounce 1/ζ − 1 ≈ −0.0030.
 pub const SPRING_REVEAL: Spring = Spring::new(0.5817, -0.0030);
 
+/// beUI's `SPRING_MOUSE` (lib/ease.ts: stiffness 200 / damping 15 / mass 0.3 —
+/// the collection's decorative-mouse-tracking token, consumed via `useSpring`
+/// as a continuous follow whose target re-sets on every mousemove and which
+/// "never rebounds off an end") resolved to Rune's perceptual spring:
+/// ω = √(k/m) = √(200/0.3) ≈ 25.8199 rad/s, ζ = c / 2√(km) ≈ 0.9682 — as
+/// lightly underdamped as `SPRING_SWAP` (ζ ≈ 0.943), so it resolves by the
+/// undamped period: the damped-period formula doubles as ζ → 1 (≈ 0.9734 s)
+/// and would read as sluggish pointer tracking, while the physical settle is
+/// 4/(ζω) ≈ 0.16 s. Duration 2π/ω ≈ 0.2433 s, bounce 1/ζ − 1 ≈ 0.0328.
+pub const SPRING_MOUSE: Spring = Spring::new(0.2433, 0.0328);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +75,7 @@ mod tests {
             ("SPRING_SWAP", SPRING_SWAP),
             ("SPRING_REVEAL", SPRING_REVEAL),
             ("SPRING_PRESS", SPRING_PRESS),
+            ("SPRING_MOUSE", SPRING_MOUSE),
         ] {
             assert!(s.duration > 0.0, "{name} duration must be positive");
             assert!(

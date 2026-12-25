@@ -45,6 +45,7 @@ pub mod tabs;
 pub mod text;
 pub mod theme;
 pub mod theme_toggle;
+pub mod tilt;
 pub mod timeline;
 pub mod wave_reveal;
 
@@ -67,7 +68,8 @@ pub use input::{Input, input};
 pub use loader::{Loader, LoaderVariant, loader};
 pub use marquee::{MarqueeDirection, MarqueeState, marquee};
 pub use motion::{
-    BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_PRESS, SPRING_REVEAL, SPRING_SWAP, SPRINGY,
+    BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_MOUSE, SPRING_PRESS, SPRING_REVEAL, SPRING_SWAP,
+    SPRINGY,
 };
 pub use number::{DigitSwap, SwapDirection, Ticker, digit_swap, ticker};
 pub use pagination::{Pagination, pagination};
@@ -79,5 +81,6 @@ pub use tabs::{Tabs, tabs};
 pub use text::{Split, TextCascade, TextReveal, YTravel, text_cascade, text_reveal};
 pub use theme::{BeuiTheme, theme};
 pub use theme_toggle::{ThemeToggle, theme_toggle};
+pub use tilt::{TiltState, tilt_card};
 pub use timeline::{Timeline, TimelineEvent, timeline};
 pub use wave_reveal::{DEFAULT_COLORS, WaveRevealState, WaveType, wave_reveal};
