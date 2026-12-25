@@ -10,12 +10,12 @@ use beui::{
     Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
     BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
     CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, DigitSwap, Input, Loader,
-    LoaderVariant, Pagination, RadioGroup, SortDirection, SortState, Split, SplitFlapBoard, Switch,
-    Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, Timeline,
-    TimelineEvent, accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card,
-    card_footer, card_header, checkbox, collapsible, digit_swap, input, loader, pagination,
-    radio_group, split_flap, switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle,
-    ticker, timeline,
+    LoaderVariant, MarqueeState, Pagination, RadioGroup, SortDirection, SortState, Split,
+    SplitFlapBoard, Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker,
+    Timeline, TimelineEvent, accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb,
+    button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input, loader,
+    marquee, pagination, radio_group, split_flap, switch, table, tabs, text_cascade, text_reveal,
+    theme, theme_toggle, ticker, timeline,
 };
 use rune::tok::type_;
 use rune::{
@@ -59,6 +59,8 @@ struct State {
     departures: Vec<SplitFlapBoard>,
     dep_board: usize,
     dep_last: f64,
+    /// beUI's marquee demo: the partner-logo strip looping below the board.
+    strip: MarqueeState,
 }
 
 impl Default for State {
@@ -107,6 +109,7 @@ impl Default for State {
                 .collect(),
             dep_board: 0,
             dep_last: 0.0,
+            strip: MarqueeState::new().key("strip").speed(25.0),
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -149,6 +152,11 @@ const DEP_SNAPSHOTS: [[[&str; 3]; 4]; 3] = [
 /// beUI's demo interval: the board flips to the next snapshot every 4.5 s.
 const DEP_CYCLE_SECS: f64 = 4.5;
 
+/// beUI's marquee demo: the partner logos the strip loops through.
+const LOGOS: [&str; 8] = [
+    "Vercel", "Linear", "Stripe", "Figma", "GitHub", "Notion", "Loom", "Raycast",
+];
+
 /// Points the twelve flap columns at the cycling snapshot's texts.
 fn set_departures(s: &mut State) {
     for r in 0..4 {
@@ -158,11 +166,14 @@ fn set_departures(s: &mut State) {
     }
 }
 
-/// The gallery's poll: drives the departure board's drum clocks and cycles
-/// its snapshots every 4.5 s, beUI's demo's own setInterval. Returns whether
-/// anything moved so the runtime only re-renders while a board runs.
+/// The gallery's poll: drives the departure board's drum clocks, cycles its
+/// snapshots every 4.5 s (beUI's demo's own setInterval) and feeds the
+/// marquee's loop clock. Returns whether anything moved so the runtime only
+/// re-renders while a board runs — the marquee rides live publications and
+/// never asks for a rebuild.
 fn flap_poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut moved = false;
+    s.strip.tick(now, tx);
     if now - s.dep_last >= DEP_CYCLE_SECS {
         s.dep_last = now;
         s.dep_board = (s.dep_board + 1) % DEP_SNAPSHOTS.len();
@@ -1147,6 +1158,28 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(dep_row(s, &t, 2))
         .child(dep_row(s, &t, 3));
 
+    // beUI's marquee demo: the partner logos looping leftwards on the
+    // default 25 s lap — each pill is beUI's own usage example styling
+    // (h-12 rounded-full border bg-card px-6 text-sm font-medium), wrapped
+    // in the strip's edge fade and pause-on-hover.
+    let strip = marquee(
+        &s.strip,
+        LOGOS
+            .iter()
+            .map(|logo| {
+                el().key(*logo)
+                    .h(48.0)
+                    .px(24.0)
+                    .radius(24.0)
+                    .fill(t.card)
+                    .border(1.0, t.card_border)
+                    .center_y()
+                    .child(text(*logo).font(type_::LABEL).color(t.text))
+            })
+            .collect::<Vec<El>>(),
+    )
+    .w(420.0);
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -1254,6 +1287,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(numbers)
             .child(reveal)
             .child(departures)
+            .child(strip)
             .child(grid)
             .child(loaders)
             .child(cards),
