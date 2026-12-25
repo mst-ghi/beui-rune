@@ -47,6 +47,7 @@ pub mod theme;
 pub mod theme_toggle;
 pub mod tilt;
 pub mod timeline;
+pub mod toast;
 pub mod wave_reveal;
 
 pub use accordion::{Accordion, AccordionItem, accordion};
@@ -83,4 +84,5 @@ pub use theme::{BeuiTheme, theme};
 pub use theme_toggle::{ThemeToggle, theme_toggle};
 pub use tilt::{TiltState, tilt_card};
 pub use timeline::{Timeline, TimelineEvent, timeline};
+pub use toast::{Toast, ToastAction, ToastPosition, ToastPress, ToastState, ToastStatus, ToastStack, toast_stack};
 pub use wave_reveal::{DEFAULT_COLORS, WaveRevealState, WaveType, wave_reveal};
