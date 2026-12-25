@@ -3,20 +3,24 @@
 //! `cargo run -p gallery` opens the window;
 //! `cargo run -p gallery -- --snap target/gallery.png` renders headlessly;
 //! `-- --scene dark --snap target/gallery-dark.png` snapshots the dark theme.
+//! Scenes pinning rows far down the page (the CTA states, the deploy swap)
+//! read best with the window grown to fit the content:
+//! `-- --scene cta-loading --size 640x3400 --snap target/cta-loading.png`.
 
 #![forbid(unsafe_code)]
 
 use beui::{
     Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
     BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
-    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, DigitSwap, Input, Loader,
-    ActionSwap, LoaderVariant, MarqueeState, Pagination, RadioGroup, SortDirection, SortState,
-    Split, SplitFlapBoard, SwapAnimation, SwapItem, Switch, Table, TableColumn, Tabs,
-    TextCascade, TextReveal, ThemeToggle, Ticker, Timeline, TimelineEvent, WaveRevealState,
-    accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer,
-    card_header, checkbox, collapsible, digit_swap, input, loader, marquee, pagination,
-    radio_group, action_swap, split_flap, switch, table, tabs, text_cascade, text_reveal, theme,
-    theme_toggle, ticker, timeline, wave_reveal,
+    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState, DigitSwap,
+    Input, Loader, ActionSwap, LoaderVariant, MarqueeState, MetallicState, Pagination, RadioGroup,
+    SortDirection, SortState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem,
+    Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, Timeline,
+    TimelineEvent, WaveRevealState, accordion, alert, aspect_ratio, avatar_group, badge,
+    breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input,
+    loader, marquee, metallic_button, pagination, radio_group, action_swap, split_flap, switch,
+    table, tabs, stateful_button, text_cascade, text_reveal, theme, theme_toggle, ticker,
+    timeline, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -69,6 +73,12 @@ struct State {
     /// its three states.
     deploy: usize,
     deploy_animation: SwapAnimation,
+    /// beUI's CTA demo: the stateful button walking idle → loading → success
+    /// on a poll-owned beat, and the metallic button's drift/shimmer clock.
+    cta_state: CtaState,
+    cta_armed: bool,
+    cta_since: Option<f64>,
+    metallic: MetallicState,
 }
 
 impl Default for State {
@@ -122,6 +132,10 @@ impl Default for State {
             revealed: false,
             deploy: 0,
             deploy_animation: SwapAnimation::Roll,
+            cta_state: CtaState::Idle,
+            cta_armed: false,
+            cta_since: None,
+            metallic: MetallicState::new().key("chrome"),
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -187,6 +201,20 @@ fn flap_poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut moved = false;
     s.strip.tick(now, tx);
     s.wave.tick(now, tx);
+    s.metallic.tick(now, tx);
+    // beUI's demo beat: Save spends a beat loading, then lands on Saved.
+    // Only an armed press runs the clock; the snapshot scenes hold a state.
+    if s.cta_state == CtaState::Loading {
+        let since = *s.cta_since.insert(now);
+        if s.cta_armed && now - since >= 1.4 {
+            s.cta_state = CtaState::Success;
+            s.cta_armed = false;
+            s.cta_since = None;
+            moved = true;
+        }
+    } else {
+        s.cta_since = None;
+    }
     if now - s.dep_last >= DEP_CYCLE_SECS {
         s.dep_last = now;
         s.dep_board = (s.dep_board + 1) % DEP_SNAPSHOTS.len();
@@ -1248,6 +1276,41 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         &t,
     );
 
+    // beUI's CTA demo: Save spends a beat loading — the pill disables, the
+    // spinner mounts and the label cascades to "Saving…" — then lands on
+    // Saved; pressing it again returns to idle. The beat is the poll's own
+    // (beUI's setTimeout). Beside it the metallic pill carries its chrome
+    // rim and its traveling reflection, drifting 0 % → 13 % → 0 % over 8 s.
+    let save = stateful_button(
+        StatefulButton::new("Save")
+            .key("save")
+            .state(s.cta_state)
+            .loading_text("Saving…")
+            .success_text("Saved")
+            .error_text("Failed"),
+        |s: &mut State| match s.cta_state {
+            CtaState::Idle => {
+                s.cta_state = CtaState::Loading;
+                s.cta_armed = true;
+            }
+            CtaState::Success | CtaState::Error => {
+                s.cta_state = CtaState::Idle;
+                s.cta_armed = false;
+                s.cta_since = None;
+            }
+            CtaState::Loading => {}
+        },
+        &t,
+    );
+    let chrome = metallic_button(
+        &s.metallic,
+        col().child(text("Deploy").font(type_::LABEL).color(Color::WHITE)),
+        &t,
+    )
+    .w(200.0)
+    .h(40.0);
+    let cta = row().gap(12.0).center_y().w(420.0).child(save).child(chrome);
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -1358,6 +1421,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(strip)
             .child(invite)
             .child(deploy)
+            .child(cta)
             .child(grid)
             .child(loaders)
             .child(cards),
@@ -1411,6 +1475,12 @@ fn main() {
                 s.deploy = 2;
                 s.deploy_animation = SwapAnimation::Cascade;
             }),
+            ("cta-loading", |s: &mut State| {
+                s.cta_state = CtaState::Loading;
+                s.cta_armed = false;
+            }),
+            ("cta-success", |s: &mut State| s.cta_state = CtaState::Success),
+            ("cta-error", |s: &mut State| s.cta_state = CtaState::Error),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });
