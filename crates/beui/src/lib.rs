@@ -44,6 +44,7 @@ pub mod text;
 pub mod theme;
 pub mod theme_toggle;
 pub mod timeline;
+pub mod wave_reveal;
 
 pub use accordion::{Accordion, AccordionItem, accordion};
 pub use alert::{Alert, AlertVariant, alert};
@@ -73,3 +74,4 @@ pub use text::{Split, TextCascade, TextReveal, YTravel, text_cascade, text_revea
 pub use theme::{BeuiTheme, theme};
 pub use theme_toggle::{ThemeToggle, theme_toggle};
 pub use timeline::{Timeline, TimelineEvent, timeline};
+pub use wave_reveal::{DEFAULT_COLORS, WaveRevealState, WaveType, wave_reveal};
