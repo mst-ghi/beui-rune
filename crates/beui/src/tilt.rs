@@ -145,6 +145,22 @@ impl TiltState {
         self.reduce_motion = yes;
         self
     }
+
+    /// Park the card mid-tilt without a pointer event — snapshot scenes and
+    /// tests seed a pose this way: the live targets set directly (a fresh
+    /// mount lands at its authored value at once, so the card mounts at the
+    /// seeded angles) and the glare parked on a virtual pointer. Marks the
+    /// pointer as having moved, so the layout lane stops re-seeding the
+    /// glare centre.
+    pub fn pose(&self, rx_rad: f32, ry_rad: f32, glare: [f32; 2]) {
+        self.rx.set(rx_rad);
+        self.ry.set(ry_rad);
+        self.glare_offset.set(glare);
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .moved = true;
+    }
 }
 
 /// beUI's Tilt Card: a clipped, rounded shell that tilts in 3D toward the
@@ -512,5 +528,39 @@ mod tests {
         let card = rt.presented_pose("card").unwrap();
         assert!((card.rotate_x() - RX_TARGET).abs() < 1e-3);
         assert!((card.rotate_y() - RY_TARGET).abs() < 1e-3);
+    }
+
+    #[test]
+    fn pose_parks_the_card_mid_tilt_without_a_pointer_event() {
+        let s = S {
+            tilt: TiltState::new("card"),
+        };
+        let (rx, ry) = (0.28 * 6.0_f32.to_radians(), 0.30 * 6.0_f32.to_radians());
+        s.tilt.pose(rx, ry, [24.0, -158.0]);
+        let mut rt = Runtime::new(s, view, (360.0, 280.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+
+        // A fresh mount lands at the seeded angles at once.
+        let card = rt.presented_pose("card").unwrap();
+        assert!(
+            (card.rotate_x() - rx).abs() < 1e-3,
+            "mounted at rx {}",
+            card.rotate_x()
+        );
+        assert!(
+            (card.rotate_y() - ry).abs() < 1e-3,
+            "mounted at ry {}",
+            card.rotate_y()
+        );
+
+        // The layout lane does not re-seed the glare: it stays parked on
+        // the virtual pointer (the card's lean foreshortens the presented
+        // bbox, so the centre carries the few-point perspective slack).
+        drive(&mut rt, 4);
+        let glare = info(&rt, "card.glare");
+        let cx = glare.rect[0] + glare.rect[2] * 0.5;
+        let cy = glare.rect[1] + glare.rect[3] * 0.5;
+        assert!((cx - 224.0).abs() < 4.0, "glare centre x {cx}");
+        assert!((cy - 42.0).abs() < 4.0, "glare centre y {cy}");
     }
 }
