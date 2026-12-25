@@ -28,9 +28,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::{
-    Color, Curve, Easing, El, Live, LoopSpec, Spring, TextStyle, Transition, Tx, el, row, text,
-};
+use rune::{Color, Curve, Easing, El, Live, LoopSpec, Transition, Tx, el, row, text};
 
 use crate::motion::{SPRING_LAYOUT, SPRING_SWAP};
 use crate::theme::BeuiTheme;
@@ -122,6 +120,12 @@ impl StatefulButton {
     /// Trailing icon shown only while idle.
     pub fn icon(mut self, icon: El) -> StatefulButton {
         self.icon = Some(icon);
+        self
+    }
+
+    /// The pill's visual weight (beUI's variant classes).
+    pub fn variant(mut self, variant: crate::button::ButtonVariant) -> StatefulButton {
+        self.variant = variant;
         self
     }
 
@@ -282,7 +286,7 @@ pub fn stateful_button<S: 'static>(
         success_text,
         error_text,
         icon,
-        variant: _,
+        variant,
         size,
         disabled,
     } = cfg;
@@ -303,8 +307,7 @@ pub fn stateful_button<S: 'static>(
         CtaState::Error => error_text.clone(),
     };
 
-    let (fill, hover_fill, press_fill, label_color) =
-        crate::button::colors(crate::button::ButtonVariant::Primary, busy, t);
+    let (fill, hover_fill, press_fill, label_color) = crate::button::colors(variant, busy, t);
     let font = crate::button::label_font(size);
     let line = font.line_px();
 
@@ -483,9 +486,27 @@ pub fn metallic_button(state: &MetallicState, children: El, t: &BeuiTheme) -> El
         .radius(10.0)
         .border(1.0, Color::WHITE.alpha(0.14));
 
+    // The feedback lanes the clock reads (the marquee's measurement idiom):
+    // layout reports the pill's own width — the drift and the sweep travel
+    // are fractions of it — and hover changes flip the shimmer's run flag.
+    let shared_w = state.shared.clone();
+    let shared_h = state.shared.clone();
     el().key(key.clone())
         .clip_fade(0.0, 0.0, 0.0, 0.0)
         .border(1.0, shadow_color)
+        .on_layout_any(move |rect, tx: &mut Tx| {
+            let mut shared = shared_w.lock().unwrap_or_else(PoisonError::into_inner);
+            if (shared.width - rect[2]).abs() > 0.5 {
+                shared.width = rect[2];
+            }
+            tx.live_only();
+        })
+        .on_hover_change_any(move |hovered, _: &mut Tx| {
+            shared_h
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .hovered = hovered;
+        })
         .child(
             el().key(format!("{key}.layers"))
                 .absolute(0.0, 0.0)
@@ -507,7 +528,7 @@ pub fn metallic_button(state: &MetallicState, children: El, t: &BeuiTheme) -> El
 
 #[cfg(test)]
 mod tests {
-    use rune::{Cx, Env, Runtime, Tx, col, el, text};
+    use rune::{Cx, Env, Runtime, Tx, col, text};
 
     use super::*;
     use crate::theme::theme;
@@ -544,14 +565,14 @@ mod tests {
         rt
     }
 
-    fn info(rt: &Runtime<S>, key: &str) -> rune::ElementInfo {
+    fn info<S>(rt: &Runtime<S>, key: &str) -> rune::ElementInfo {
         rt.elements()
             .into_iter()
             .find(|e| e.key.as_deref() == Some(key))
             .unwrap_or_else(|| panic!("{key} is not mounted"))
     }
 
-    fn drive(rt: &mut Runtime<S>, frames: usize) {
+    fn drive<S>(rt: &mut Runtime<S>, frames: usize) {
         for _ in 0..frames {
             rt.frame(1.0 / 60.0);
         }
@@ -628,7 +649,49 @@ mod tests {
     }
 
     #[test]
-    fn metallic_drifts_the_chrome_and_the_shimmer_rests_dark() {
+    fn the_callers_variant_drives_the_shell_fill() {
+        let view = |variant: &crate::button::ButtonVariant,
+                    _: &mut Cx<crate::button::ButtonVariant>| {
+            let t = theme(false);
+            col()
+                .size(360.0, 160.0)
+                .center()
+                .fill(t.bg)
+                .child(stateful_button(
+                    StatefulButton::new("Save").key("vbtn").variant(*variant),
+                    |_: &mut crate::button::ButtonVariant| {},
+                    &t,
+                ))
+        };
+        let env = Env {
+            system_dark: false,
+            scale: 2.0,
+        };
+        let mut secondary = Runtime::new(
+            crate::button::ButtonVariant::Secondary,
+            view,
+            (360.0, 160.0),
+            env,
+        );
+        secondary.frame(0.0);
+        let t = theme(false);
+        assert_eq!(
+            info(&secondary, "vbtn").fill,
+            t.card,
+            "secondary rides the card fill"
+        );
+        let mut danger = Runtime::new(
+            crate::button::ButtonVariant::Danger,
+            view,
+            (360.0, 160.0),
+            env,
+        );
+        danger.frame(0.0);
+        assert_eq!(info(&danger, "vbtn").fill, t.danger, "danger rides the danger fill");
+    }
+
+    #[test]
+    fn metallic_drifts_the_chrome_and_sweeps_on_hover() {
         type MRt = Runtime<MetallicState>;
         let mut rt: MRt = Runtime::new(
             MetallicState::new().key("metal"),
@@ -647,38 +710,59 @@ mod tests {
                 scale: 2.0,
             },
         );
+        rt.poll = Some(|s: &mut MetallicState, now, tx: &mut Tx| {
+            s.tick(now, tx);
+            false
+        });
         rt.frame(0.0);
-        for _ in 0..120 {
-            rt.frame(1.0 / 60.0);
-        }
-        let chrome = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some("metal.chrome"))
-            .expect("metal.chrome");
-        let x0 = chrome.rect[0];
-        for _ in 0..240 {
-            rt.frame(1.0 / 60.0);
-        }
-        let chrome_mid = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some("metal.chrome"))
-            .expect("metal.chrome mid");
+        // Layout has reported the pill's width; the drift starts at phase 0.
+        drive(&mut rt, 2);
+        let chrome_x0 = info(&rt, "metal.chrome").rect[0];
+        // Four seconds in, the drift has reached its 13 % turning point: the
+        // strip has carried the chrome right by 0.13 × 1.36 × 200 = 35.4 pt.
+        drive(&mut rt, 240);
+        let chrome_mid = info(&rt, "metal.chrome").rect[0];
         assert!(
-            (chrome_mid.rect[0] - x0).abs() > 1.0 || (chrome_mid.rect[0] - x0).abs() < 30.0,
-            "the chrome drifts: {x0} vs {}",
-            chrome_mid.rect[0]
+            (chrome_mid - chrome_x0 - 35.36).abs() < 3.0,
+            "the chrome drifts to beUI's 13 % stop: {chrome_x0} → {chrome_mid}"
         );
-        let shimmer = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some("metal.shimmer"))
-            .expect("metal.shimmer");
+        // The shimmer rests dark without hover.
+        let shimmer_rest = info(&rt, "metal.shimmer");
         assert!(
-            shimmer.opacity < 0.01,
-            "the shimmer rests dark without hover: {}",
-            shimmer.opacity
+            shimmer_rest.opacity < 0.01,
+            "the shimmer rests dark: {}",
+            shimmer_rest.opacity
+        );
+        // Hovering the pill starts the 0.9 s sweep: the strip travels
+        // 310 % of the width (620 pt) and lights up to half opacity.
+        rt.pointer_move(150.0, 60.0);
+        drive(&mut rt, 2);
+        let shimmer_lit = info(&rt, "metal.shimmer");
+        assert!(
+            shimmer_lit.opacity > 0.3,
+            "the shimmer lights on hover: {}",
+            shimmer_lit.opacity
+        );
+        assert!(
+            shimmer_lit.rect[0] - shimmer_rest.rect[0] > 20.0,
+            "the sweep travels rightwards: {} → {}",
+            shimmer_rest.rect[0],
+            shimmer_lit.rect[0]
+        );
+        // Pointer out: the sweep resets dark and the strip returns to rest.
+        rt.pointer_move(10.0, 10.0);
+        drive(&mut rt, 3);
+        let shimmer_out = info(&rt, "metal.shimmer");
+        assert!(
+            shimmer_out.opacity < 0.01,
+            "the shimmer goes dark on leave: {}",
+            shimmer_out.opacity
+        );
+        assert!(
+            (shimmer_out.rect[0] - shimmer_rest.rect[0]).abs() < 0.5,
+            "the strip returns to rest: {} vs {}",
+            shimmer_out.rect[0],
+            shimmer_rest.rect[0]
         );
     }
 }
