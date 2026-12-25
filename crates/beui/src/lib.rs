@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accordion;
+pub mod action_swap;
 pub mod alert;
 pub mod aspect_ratio;
 pub mod avatar;
@@ -47,6 +48,7 @@ pub mod timeline;
 pub mod wave_reveal;
 
 pub use accordion::{Accordion, AccordionItem, accordion};
+pub use action_swap::{ActionSwap, SwapAnimation, SwapItem, SwapSize, SwapVariant, action_swap};
 pub use alert::{Alert, AlertVariant, alert};
 pub use aspect_ratio::{AspectRatio, aspect_ratio};
 pub use avatar::{Avatar, AvatarGroup, avatar_group};
@@ -62,7 +64,7 @@ pub use collapsible::{Collapsible, collapsible};
 pub use input::{Input, input};
 pub use loader::{Loader, LoaderVariant, loader};
 pub use marquee::{MarqueeDirection, MarqueeState, marquee};
-pub use motion::{BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_REVEAL, SPRING_SWAP, SPRINGY};
+pub use motion::{BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_PRESS, SPRING_REVEAL, SPRING_SWAP, SPRINGY};
 pub use number::{DigitSwap, SwapDirection, Ticker, digit_swap, ticker};
 pub use pagination::{Pagination, pagination};
 pub use radio::{RadioGroup, radio_group};
