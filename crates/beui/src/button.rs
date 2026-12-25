@@ -4,7 +4,7 @@
 //! the press animation comes from Rune's [`Spring`] via `.motion()`, and the
 //! hover/press fills from Rune's interaction styles.
 
-use rune::{Color, El, Spring, el, text};
+use rune::{Color, El, Spring, TextStyle, el, text};
 
 use crate::motion;
 use crate::theme::BeuiTheme;
@@ -33,7 +33,7 @@ pub enum ButtonSize {
 }
 
 impl ButtonSize {
-    fn dims(self) -> (f32, f32) {
+    pub fn dims(self) -> (f32, f32) {
         match self {
             ButtonSize::Small => (76.0, 32.0),
             ButtonSize::Medium => (96.0, 38.0),
@@ -128,7 +128,11 @@ pub fn button<S: 'static>(
 }
 
 /// Resolves the (fill, hover, press, label) color tuple for a variant.
-fn colors(variant: ButtonVariant, disabled: bool, t: &BeuiTheme) -> (Color, Color, Color, Color) {
+pub fn colors(
+    variant: ButtonVariant,
+    disabled: bool,
+    t: &BeuiTheme,
+) -> (Color, Color, Color, Color) {
     if disabled {
         return (
             t.control_off,
@@ -187,5 +191,15 @@ mod tests {
             rt.frame(1.0 / 60.0);
         }
         assert_eq!(rt.state.clicks, 1, "one pointer press, one click");
+    }
+}
+
+/// The label font per button size (beUI's `text-xs` / `text-sm` / `text-base`
+/// at font-medium).
+pub fn label_font(size: ButtonSize) -> TextStyle {
+    match size {
+        ButtonSize::Small => TextStyle::new(12.0, 500.0).lh(15.0),
+        ButtonSize::Medium => TextStyle::new(14.0, 500.0).lh(17.5),
+        ButtonSize::Large => TextStyle::new(16.0, 500.0).lh(20.0),
     }
 }

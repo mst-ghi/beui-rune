@@ -30,6 +30,7 @@ pub mod button;
 pub mod card;
 pub mod checkbox;
 pub mod collapsible;
+pub mod cta;
 pub mod input;
 pub mod loader;
 pub mod marquee;
@@ -61,10 +62,13 @@ pub use card::{
 };
 pub use checkbox::{Checkbox, checkbox};
 pub use collapsible::{Collapsible, collapsible};
+pub use cta::{CtaState, MetallicState, StatefulButton, metallic_button, stateful_button};
 pub use input::{Input, input};
 pub use loader::{Loader, LoaderVariant, loader};
 pub use marquee::{MarqueeDirection, MarqueeState, marquee};
-pub use motion::{BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_PRESS, SPRING_REVEAL, SPRING_SWAP, SPRINGY};
+pub use motion::{
+    BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_PRESS, SPRING_REVEAL, SPRING_SWAP, SPRINGY,
+};
 pub use number::{DigitSwap, SwapDirection, Ticker, digit_swap, ticker};
 pub use pagination::{Pagination, pagination};
 pub use radio::{RadioGroup, radio_group};
