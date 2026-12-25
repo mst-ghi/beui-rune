@@ -3,24 +3,25 @@
 //! `cargo run -p gallery` opens the window;
 //! `cargo run -p gallery -- --snap target/gallery.png` renders headlessly;
 //! `-- --scene dark --snap target/gallery-dark.png` snapshots the dark theme.
-//! Scenes pinning rows far down the page (the CTA states, the deploy swap)
+//! Scenes pinning rows far down the page (the CTA states, the deploy swap,
+//! the parked tilt card)
 //! read best with the window grown to fit the content:
 //! `-- --scene cta-loading --size 640x3400 --snap target/cta-loading.png`.
 
 #![forbid(unsafe_code)]
 
 use beui::{
-    Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
-    BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
-    CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState, DigitSwap,
-    Input, Loader, ActionSwap, LoaderVariant, MarqueeState, MetallicState, Pagination, RadioGroup,
+    Accordion, AccordionItem, ActionSwap, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup,
+    Badge, BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card,
+    CardFooter, CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState,
+    DigitSwap, Input, Loader, LoaderVariant, MarqueeState, MetallicState, Pagination, RadioGroup,
     SortDirection, SortState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem,
-    Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, Timeline,
-    TimelineEvent, WaveRevealState, accordion, alert, aspect_ratio, avatar_group, badge,
-    breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input,
-    loader, marquee, metallic_button, pagination, radio_group, action_swap, split_flap, switch,
-    table, tabs, stateful_button, text_cascade, text_reveal, theme, theme_toggle, ticker,
-    timeline, wave_reveal,
+    Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState,
+    Timeline, TimelineEvent, WaveRevealState, accordion, action_swap, alert, aspect_ratio,
+    avatar_group, badge, breadcrumb, button, card, card_footer, card_header, checkbox, collapsible,
+    digit_swap, input, loader, marquee, metallic_button, pagination, radio_group, split_flap,
+    stateful_button, switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker,
+    tilt_card, timeline, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -79,6 +80,10 @@ struct State {
     cta_armed: bool,
     cta_since: Option<f64>,
     metallic: MetallicState,
+    /// beUI's tilt-card usage example: the Premium card leaning toward a
+    /// virtual pointer (the snapshot scene parks a pose so the tilt reads
+    /// in a still).
+    tilt: TiltState,
 }
 
 impl Default for State {
@@ -136,6 +141,7 @@ impl Default for State {
             cta_armed: false,
             cta_since: None,
             metallic: MetallicState::new().key("chrome"),
+            tilt: TiltState::new("tilt"),
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -1231,10 +1237,15 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .padding(20.0)
             .gap(12.0)
             .child(text("Invite your team").font(type_::LABEL).color(t.text))
-            .child(button("Send invite", Button::new(), |s: &mut State| {
-                s.revealed = true;
-                s.wave.set(true);
-            }, &t)),
+            .child(button(
+                "Send invite",
+                Button::new(),
+                |s: &mut State| {
+                    s.revealed = true;
+                    s.wave.set(true);
+                },
+                &t,
+            )),
         col()
             .padding(20.0)
             .gap(12.0)
@@ -1309,7 +1320,46 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     )
     .w(200.0)
     .h(40.0);
-    let cta = row().gap(12.0).center_y().w(420.0).child(save).child(chrome);
+    let cta = row()
+        .gap(12.0)
+        .center_y()
+        .w(420.0)
+        .child(save)
+        .child(chrome);
+
+    // beUI's tilt-card usage example: the Premium card — w-[280px] border
+    // bg-card p-8, the uppercase eyebrow, the 2xl title, the sm description —
+    // leaning toward the pointer with the glare tracking it. The pointer
+    // drive is live (the SPRING_MOUSE follow needs no poll); the snapshot
+    // scene parks a pose so the tilt reads in a still.
+    let tilt_demo = tilt_card(
+        &s.tilt,
+        col()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("PREMIUM")
+                    .font(TextStyle::new(12.0, 500.0).tracking(0.8))
+                    .color(t.text_secondary),
+            )
+            .child(
+                text("Tilt me")
+                    .font(TextStyle::new(24.0, 500.0))
+                    .color(t.text),
+            )
+            .child(
+                text("Move your cursor across the card to see 3D tilt + glare.")
+                    .font(TextStyle::new(14.0, 400.0))
+                    .color(t.text_secondary)
+                    .wrap(),
+            ),
+        &t,
+    )
+    .w(280.0)
+    .fill(t.card)
+    .border(1.0, t.card_border)
+    .px(32.0)
+    .py(32.0);
 
     let loaders = row()
         .gap(16.0)
@@ -1422,6 +1472,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(invite)
             .child(deploy)
             .child(cta)
+            .child(tilt_demo)
             .child(grid)
             .child(loaders)
             .child(cards),
@@ -1479,8 +1530,22 @@ fn main() {
                 s.cta_state = CtaState::Loading;
                 s.cta_armed = false;
             }),
-            ("cta-success", |s: &mut State| s.cta_state = CtaState::Success),
+            ("cta-success", |s: &mut State| {
+                s.cta_state = CtaState::Success
+            }),
             ("cta-error", |s: &mut State| s.cta_state = CtaState::Error),
+            ("tilt", |s: &mut State| {
+                // The Premium card parked mid-tilt: a virtual pointer at
+                // 80 % / 22 % of the 280 pt card — ry = 0.30 × 6°, rx =
+                // 0.28 × 6° — with the glare riding it (pose marks the
+                // pointer as moved, so the layout lane's centre seed backs
+                // off).
+                s.tilt.pose(
+                    0.28 * 6.0_f32.to_radians(),
+                    0.30 * 6.0_f32.to_radians(),
+                    [24.0, -158.0],
+                );
+            }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });
