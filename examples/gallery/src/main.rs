@@ -10,12 +10,13 @@ use beui::{
     Accordion, AccordionItem, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup, Badge,
     BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter,
     CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, DigitSwap, Input, Loader,
-    LoaderVariant, MarqueeState, Pagination, RadioGroup, SortDirection, SortState, Split,
-    SplitFlapBoard, Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker,
-    Timeline, TimelineEvent, accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb,
-    button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input, loader,
-    marquee, pagination, radio_group, split_flap, switch, table, tabs, text_cascade, text_reveal,
-    theme, theme_toggle, ticker, timeline,
+    ActionSwap, LoaderVariant, MarqueeState, Pagination, RadioGroup, SortDirection, SortState,
+    Split, SplitFlapBoard, SwapAnimation, SwapItem, Switch, Table, TableColumn, Tabs,
+    TextCascade, TextReveal, ThemeToggle, Ticker, Timeline, TimelineEvent, WaveRevealState,
+    accordion, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer,
+    card_header, checkbox, collapsible, digit_swap, input, loader, marquee, pagination,
+    radio_group, action_swap, split_flap, switch, table, tabs, text_cascade, text_reveal, theme,
+    theme_toggle, ticker, timeline, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -61,6 +62,13 @@ struct State {
     dep_last: f64,
     /// beUI's marquee demo: the partner-logo strip looping below the board.
     strip: MarqueeState,
+    /// beUI's wave-reveal usage example: the invite card's two screens.
+    wave: WaveRevealState,
+    revealed: bool,
+    /// beUI's action-swap usage example: the deploy button stepping through
+    /// its three states.
+    deploy: usize,
+    deploy_animation: SwapAnimation,
 }
 
 impl Default for State {
@@ -110,6 +118,10 @@ impl Default for State {
             dep_board: 0,
             dep_last: 0.0,
             strip: MarqueeState::new().key("strip").speed(25.0),
+            wave: WaveRevealState::new().key("invite").source([0.5, 0.82]),
+            revealed: false,
+            deploy: 0,
+            deploy_animation: SwapAnimation::Roll,
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -174,6 +186,7 @@ fn set_departures(s: &mut State) {
 fn flap_poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut moved = false;
     s.strip.tick(now, tx);
+    s.wave.tick(now, tx);
     if now - s.dep_last >= DEP_CYCLE_SECS {
         s.dep_last = now;
         s.dep_board = (s.dep_board + 1) % DEP_SNAPSHOTS.len();
@@ -1180,6 +1193,61 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     )
     .w(420.0);
 
+    // beUI's wave-reveal usage example: the invite card — Send invite runs
+    // the wave into the sent screen, Done runs it back. The wave leaves from
+    // the buttons' corner of the card (beUI resolves the pressed button's
+    // own box; the port's normalized source point stands in for it).
+    let invite = wave_reveal(
+        &s.wave,
+        col()
+            .padding(20.0)
+            .gap(12.0)
+            .child(text("Invite your team").font(type_::LABEL).color(t.text))
+            .child(button("Send invite", Button::new(), |s: &mut State| {
+                s.revealed = true;
+                s.wave.set(true);
+            }, &t)),
+        col()
+            .padding(20.0)
+            .gap(12.0)
+            .child(text("Invite sent").font(type_::LABEL).color(t.text))
+            .child(button(
+                "Done",
+                Button::new().variant(ButtonVariant::Ghost),
+                |s: &mut State| {
+                    s.revealed = false;
+                    s.wave.set(false);
+                },
+                &t,
+            )),
+    )
+    .w(288.0)
+    .h(132.0)
+    .radius(16.0)
+    .border(1.0, t.card_border);
+
+    // beUI's action-swap usage example: the deploy button — each press
+    // advances Idle → Building… → Deployed → Idle with the roll animation,
+    // the pill gliding to each label's own width on the layout spring (the
+    // component's signature read).
+    const DEPLOY: [&str; 3] = ["Deploy", "Building…", "Deployed"];
+    let deploy = action_swap(
+        ActionSwap::new(
+            DEPLOY
+                .iter()
+                .enumerate()
+                .map(|(i, label)| SwapItem::new(format!("deploy-{i}"), *label))
+                .collect::<Vec<SwapItem>>(),
+        )
+        .key("deploy")
+        .value(s.deploy.min(DEPLOY.len() - 1))
+        .animation(s.deploy_animation),
+        |s: &mut State, next: usize| {
+            s.deploy = next;
+        },
+        &t,
+    );
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -1288,6 +1356,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(reveal)
             .child(departures)
             .child(strip)
+            .child(invite)
+            .child(deploy)
             .child(grid)
             .child(loaders)
             .child(cards),
@@ -1328,6 +1398,18 @@ fn main() {
                 s.dep_board = 1;
                 s.dep_last = 0.0;
                 set_departures(s);
+            }),
+            ("revealed", |s: &mut State| {
+                s.revealed = true;
+                s.wave.set(true);
+            }),
+            ("deploy", |s: &mut State| {
+                s.deploy = 1;
+                s.deploy_animation = SwapAnimation::Blur;
+            }),
+            ("deployed", |s: &mut State| {
+                s.deploy = 2;
+                s.deploy_animation = SwapAnimation::Cascade;
             }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
