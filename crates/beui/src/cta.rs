@@ -144,6 +144,7 @@ pub struct MetallicState {
     key: String,
     paused: bool,
     reduce_motion: bool,
+    radius: f32,
 
     shared: Arc<Mutex<MetallicShared>>,
     chrome_offset: Live<[f32; 2]>,
@@ -176,6 +177,7 @@ impl MetallicState {
             key: "metallic".into(),
             paused: false,
             reduce_motion: false,
+            radius: 20.0,
             shared: Arc::new(Mutex::new(MetallicShared::default())),
             chrome_offset: Live::new([0.0, 0.0]),
             shimmer_offset: Live::new([0.0, 0.0]),
@@ -202,6 +204,14 @@ impl MetallicState {
     /// Freezes the drift and shimmer. Wire the system flag from your shell.
     pub fn reduce_motion(mut self, yes: bool) -> MetallicState {
         self.reduce_motion = yes;
+        self
+    }
+
+    /// The pill's corner radius. The chrome and shimmer layers clip to the
+    /// rounded shape, so the traveling reflection never paints past a
+    /// corner. Default: 20 pt (a fully rounded 40 pt pill).
+    pub fn radius(mut self, radius: f32) -> MetallicState {
+        self.radius = radius;
         self
     }
 
@@ -340,60 +350,60 @@ pub fn stateful_button<S: 'static>(
 
     // The icon slot: mounts per state with a width morph (beUI's
     // `ICON_VARIANTS`: width 0 ↔ 24 pt, blur 6 px, fade, SPRING_SWAP).
+    // Loading spins, success checks, error crosses, and idle carries the
+    // caller's own icon alone — each glyph keyed under the slot.
     let icon_in = Transition::blur(6.0).combined(Transition::scale(0.7));
     let icon_curve = Curve::Tween {
         duration: 0.16,
         easing: Easing::EASE_OUT,
     };
-    let icon_slot = |icon_key: String, spinner: bool, color: Color| {
-        let mut slot = el()
-            .key(icon_key.clone())
+    let icon_shell = |icon_key: String| {
+        el()
+            .key(icon_key)
             .size(24.0, 24.0)
             .center()
             .clip_fade(0.0, 0.0, 0.0, 0.0)
             .transition(icon_in)
-            .transition_motion(SPRING_SWAP, icon_curve);
-        if spinner {
-            slot = slot.child(
-                el().key(format!("{icon_key}.spinner"))
-                    .size(16.0, 16.0)
-                    .looping(LoopSpec::rotation(1.0).essential(true))
-                    .child(
-                        el().key(format!("{icon_key}.spinner-disc"))
-                            .size(16.0, 16.0)
-                            .radius(8.0)
-                            .border(2.0, color.alpha(0.3))
-                            .child(
-                                el().key(format!("{icon_key}.spinner-arc"))
-                                    .size(16.0, 16.0)
-                                    .radius(8.0)
-                                    .border(2.0, color)
-                                    .rotate(std::f32::consts::FRAC_PI_2),
-                            ),
-                    ),
-            );
-        } else {
-            slot = slot.child(
-                el().key(format!("{icon_key}.glyph"))
-                    .size(16.0, 16.0)
-                    .center()
-                    .child(text("✓").color(color)),
-            );
-        }
-        slot
+            .transition_motion(SPRING_SWAP, icon_curve)
+    };
+    let spinner_slot = |icon_key: String, color: Color| {
+        icon_shell(icon_key.clone()).child(
+            el().key(format!("{icon_key}.spinner"))
+                .size(16.0, 16.0)
+                .looping(LoopSpec::rotation(1.0).essential(true))
+                .child(
+                    el().key(format!("{icon_key}.spinner-disc"))
+                        .size(16.0, 16.0)
+                        .radius(8.0)
+                        .border(2.0, color.alpha(0.3))
+                        .child(
+                            el().key(format!("{icon_key}.spinner-arc"))
+                                .size(16.0, 16.0)
+                                .radius(8.0)
+                                .border(2.0, color)
+                                .rotate(std::f32::consts::FRAC_PI_2),
+                        ),
+                ),
+        )
+    };
+    let glyph_slot = |icon_key: String, color: Color, glyph: &str| {
+        icon_shell(icon_key.clone()).child(
+            el().key(format!("{icon_key}.glyph"))
+                .size(16.0, 16.0)
+                .center()
+                .child(text(glyph).color(color)),
+        )
     };
 
     let inner = match state {
-        CtaState::Loading => {
-            inner.child(icon_slot(format!("{key}.icon.loading"), true, label_color))
-        }
+        CtaState::Loading => inner.child(spinner_slot(format!("{key}.icon.loading"), label_color)),
         CtaState::Success => {
-            inner.child(icon_slot(format!("{key}.icon.success"), false, label_color))
+            inner.child(glyph_slot(format!("{key}.icon.success"), label_color, "✓"))
         }
-        CtaState::Error => inner.child(icon_slot(format!("{key}.icon.error"), false, label_color)),
+        CtaState::Error => inner.child(glyph_slot(format!("{key}.icon.error"), label_color, "✕")),
         CtaState::Idle => {
             if let Some(icon) = icon.clone() {
-                inner.child(icon_slot(format!("{key}.icon.idle"), false, label_color).child(icon))
+                inner.child(icon_shell(format!("{key}.icon.idle")).child(icon))
             } else {
                 inner
             }
@@ -436,6 +446,7 @@ pub fn stateful_button<S: 'static>(
 pub fn metallic_button(state: &MetallicState, children: El, t: &BeuiTheme) -> El {
     let _ = t;
     let key = state.key.clone();
+    let radius = state.radius;
     let shadow_color = Color::srgba(0x00000028u32);
 
     // The chrome layer: a 9-stop silver gradient on a strip that drifts.
@@ -492,7 +503,8 @@ pub fn metallic_button(state: &MetallicState, children: El, t: &BeuiTheme) -> El
     let shared_w = state.shared.clone();
     let shared_h = state.shared.clone();
     el().key(key.clone())
-        .clip_fade(0.0, 0.0, 0.0, 0.0)
+        .radius(radius)
+        .clip_rounded(radius)
         .border(1.0, shadow_color)
         .on_layout_any(move |rect, tx: &mut Tx| {
             let mut shared = shared_w.lock().unwrap_or_else(PoisonError::into_inner);
@@ -631,6 +643,7 @@ mod tests {
         );
         let icon = info(&rt, "sbtn.icon.success");
         assert!(icon.rect[2] > 0.0, "the check icon slot has width");
+        info(&rt, "sbtn.icon.success.glyph");
     }
 
     #[test]
@@ -646,6 +659,7 @@ mod tests {
             "the error label is landing: {}",
             letter.opacity
         );
+        info(&rt, "sbtn.icon.error.glyph");
     }
 
     #[test]
@@ -700,8 +714,7 @@ mod tests {
                 col().size(300.0, 120.0).center().fill(t.bg).child(
                     metallic_button(s, col().child(text("Deploy").color(t.text)), &t)
                         .w(200.0)
-                        .h(40.0)
-                        .radius(20.0),
+                        .h(40.0),
                 )
             },
             (300.0, 120.0),
