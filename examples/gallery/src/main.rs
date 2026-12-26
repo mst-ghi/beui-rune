@@ -4,7 +4,7 @@
 //! `cargo run -p gallery -- --snap target/gallery.png` renders headlessly;
 //! `-- --scene dark --snap target/gallery-dark.png` snapshots the dark theme.
 //! Scenes pinning rows far down the page (the CTA states, the deploy swap,
-//! the parked tilt card)
+//! the parked tilt card, the toast stack)
 //! read best with the window grown to fit the content:
 //! `-- --scene cta-loading --size 640x3400 --snap target/cta-loading.png`.
 
@@ -17,11 +17,12 @@ use beui::{
     DigitSwap, Input, Loader, LoaderVariant, MarqueeState, MetallicState, Pagination, RadioGroup,
     SortDirection, SortState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem,
     Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState,
-    Timeline, TimelineEvent, WaveRevealState, accordion, action_swap, alert, aspect_ratio,
+    Timeline, TimelineEvent, Toast, ToastAction, ToastPress, ToastState, ToastStatus, ToastStack,
+    WaveRevealState, accordion, action_swap, alert, aspect_ratio,
     avatar_group, badge, breadcrumb, button, card, card_footer, card_header, checkbox, collapsible,
     digit_swap, input, loader, marquee, metallic_button, pagination, radio_group, split_flap,
     stateful_button, switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker,
-    tilt_card, timeline, wave_reveal,
+    tilt_card, timeline, toast_stack, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -84,6 +85,12 @@ struct State {
     /// virtual pointer (the snapshot scene parks a pose so the tilt reads
     /// in a still).
     tilt: TiltState,
+    /// beUI's toast demo: the store behind the stack, plus the armed
+    /// deploy beat that settles its loading toast into success (the CTA
+    /// demo's poll-owned beat).
+    toasts: ToastState,
+    toast_load: Option<String>,
+    toast_since: Option<f64>,
 }
 
 impl Default for State {
@@ -142,6 +149,9 @@ impl Default for State {
             cta_since: None,
             metallic: MetallicState::new().key("chrome"),
             tilt: TiltState::new("tilt"),
+            toasts: ToastState::new(),
+            toast_load: None,
+            toast_since: None,
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -199,15 +209,18 @@ fn set_departures(s: &mut State) {
 }
 
 /// The gallery's poll: drives the departure board's drum clocks, cycles its
-/// snapshots every 4.5 s (beUI's demo's own setInterval) and feeds the
-/// marquee's loop clock. Returns whether anything moved so the runtime only
-/// re-renders while a board runs — the marquee rides live publications and
-/// never asks for a rebuild.
+/// snapshots every 4.5 s (beUI's demo's own setInterval), feeds the
+/// marquee's loop clock and the toast store's countdowns. Returns whether
+/// anything moved so the runtime only re-renders while something runs — the
+/// marquee rides live publications and never asks for a rebuild.
 fn flap_poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut moved = false;
     s.strip.tick(now, tx);
     s.wave.tick(now, tx);
     s.metallic.tick(now, tx);
+    // beUI's toast demo: the store's clock — countdowns hold while the
+    // stack is read, expiry retires the toast so its exit plays.
+    moved |= s.toasts.tick(now);
     // beUI's demo beat: Save spends a beat loading, then lands on Saved.
     // Only an armed press runs the clock; the snapshot scenes hold a state.
     if s.cta_state == CtaState::Loading {
@@ -221,6 +234,23 @@ fn flap_poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     } else {
         s.cta_since = None;
     }
+    // beUI's toast.promise beat: the deploy toast spins until the beat
+    // settles it — the status swap plays in place, a fresh countdown
+    // carries it out. Only an armed press runs the clock; the snapshot
+    // scenes hold a state.
+    if let Some(id) = s.toast_load.clone() {
+        let since = *s.toast_since.insert(now);
+        if now - since >= 1.4 {
+            s.toasts.set_status(&id, ToastStatus::Success);
+            s.toasts.set_title(&id, "Warp core online");
+            s.toast_load = None;
+            s.toast_since = None;
+            moved = true;
+        }
+    }
+    // beUI's onAutoClose edge: the gallery has nothing to do when a
+    // toast's time runs out, but the queue drains so it stays bounded.
+    s.toasts.take_expired();
     if now - s.dep_last >= DEP_CYCLE_SECS {
         s.dep_last = now;
         s.dep_board = (s.dep_board + 1) % DEP_SNAPSHOTS.len();
@@ -1361,6 +1391,69 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     .px(32.0)
     .py(32.0);
 
+    // beUI's toast usage example: trigger pills push into the store and the
+    // stack renders the newest pill with two ghost layers tucked behind it,
+    // fanning out into a list while someone reads it. The deploy toast is
+    // beUI's toast.promise — loading spins until the poll's beat settles it
+    // into success, a fresh countdown carrying it out.
+    let toast_triggers = row()
+        .gap(8.0)
+        .center_y()
+        .child(button(
+            "Save changes",
+            Button::new(),
+            |s: &mut State| {
+                s.toasts.success("Changes saved");
+            },
+            &t,
+        ))
+        .child(button(
+            "Deploy core",
+            Button::new().variant(ButtonVariant::Secondary),
+            |s: &mut State| {
+                let id = s.toasts.loading("Deploying warp core…");
+                s.toasts.set_description(&id, "This one settles on its own.");
+                s.toast_load = Some(id);
+                s.toast_since = None;
+            },
+            &t,
+        ))
+        .child(button(
+            "Send draft",
+            Button::new().variant(ButtonVariant::Secondary),
+            |s: &mut State| {
+                s.toasts.push(
+                    Toast::new("Draft sent to Fleet")
+                        .description("Sent 09:41 from Gate 7 — press Undo to take it back.")
+                        .action(ToastAction::new("Undo")),
+                );
+            },
+            &t,
+        ))
+        .child(button(
+            "Dismiss all",
+            Button::new().variant(ButtonVariant::Ghost),
+            |s: &mut State| s.toasts.clear(),
+            &t,
+        ));
+    let toasts = col()
+        .gap(16.0)
+        .items_center()
+        .child(toast_triggers)
+        .child(toast_stack(
+            &s.toasts,
+            ToastStack::new(),
+            |s: &mut State, id| s.toasts.dismiss(id),
+            |s: &mut State, press: ToastPress| {
+                // beUI's Undo: the action pill closes the toast and the
+                // demo confirms the restore with a fresh info toast.
+                if !press.cancel {
+                    s.toasts.info("Draft restored");
+                }
+            },
+            &t,
+        ));
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -1475,7 +1568,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(tilt_demo)
             .child(grid)
             .child(loaders)
-            .child(cards),
+            .child(cards)
+            .child(toasts),
     )
 }
 
@@ -1545,6 +1639,45 @@ fn main() {
                     0.30 * 6.0_f32.to_radians(),
                     [24.0, -158.0],
                 );
+            }),
+            ("toast", |s: &mut State| {
+                // The closed stack: the newest pill in front, two ghost
+                // layers tucked behind it. Infinite durations pin the
+                // seeds — the snapshot clock would otherwise retire them
+                // at the 4 s default.
+                s.toasts.push(Toast::new("Manifest updated").duration(f64::INFINITY));
+                s.toasts.push(
+                    Toast::new("Gate 7 is crowded")
+                        .status(ToastStatus::Warning)
+                        .duration(f64::INFINITY),
+                );
+                s.toasts.push(
+                    Toast::new("Changes saved")
+                        .status(ToastStatus::Success)
+                        .duration(f64::INFINITY),
+                );
+            }),
+            ("toast-open", |s: &mut State| {
+                // beUI's focus path: opened by hand, the stack fans out
+                // into rows — three here, the stack's maxVisible.
+                s.toasts.push(Toast::new("Manifest updated").duration(f64::INFINITY));
+                s.toasts.push(
+                    Toast::new("Draft sent to Fleet")
+                        .description("Sent 09:41 from Gate 7.")
+                        .action(ToastAction::new("Undo"))
+                        .duration(f64::INFINITY),
+                );
+                s.toasts.push(
+                    Toast::new("Changes saved")
+                        .status(ToastStatus::Success)
+                        .duration(f64::INFINITY),
+                );
+                s.toasts.set_opened(true);
+            }),
+            ("toast-loading", |s: &mut State| {
+                // The spinner pill: loading never counts down, and the
+                // beat stays disarmed in a snapshot so it holds.
+                s.toasts.loading("Deploying warp core…");
             }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
