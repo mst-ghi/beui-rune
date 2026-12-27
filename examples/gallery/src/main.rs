@@ -4,7 +4,7 @@
 //! `cargo run -p gallery -- --snap target/gallery.png` renders headlessly;
 //! `-- --scene dark --snap target/gallery-dark.png` snapshots the dark theme.
 //! Scenes pinning rows far down the page (the CTA states, the deploy swap,
-//! the parked tilt card, the toast stack)
+//! the parked tilt card, the toast stack, the sortable board)
 //! read best with the window grown to fit the content:
 //! `-- --scene cta-loading --size 640x3400 --snap target/cta-loading.png`.
 
@@ -14,15 +14,16 @@ use beui::{
     Accordion, AccordionItem, ActionSwap, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup,
     Badge, BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card,
     CardFooter, CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState,
-    DigitSwap, Input, Loader, LoaderVariant, MarqueeState, MetallicState, Pagination, RadioGroup,
-    SortDirection, SortState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem,
-    Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState,
-    Timeline, TimelineEvent, Toast, ToastAction, ToastPress, ToastState, ToastStatus, ToastStack,
-    WaveRevealState, accordion, action_swap, alert, aspect_ratio,
-    avatar_group, badge, breadcrumb, button, card, card_footer, card_header, checkbox, collapsible,
-    digit_swap, input, loader, marquee, metallic_button, pagination, radio_group, split_flap,
-    stateful_button, switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker,
-    tilt_card, timeline, toast_stack, wave_reveal,
+    DigitSwap, Input, Loader, LoaderVariant, MarqueeState, MetallicState, MoveDirection,
+    Pagination, RadioGroup, SortDirection, SortState, SortableList, SortableMsg, SortableState,
+    Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem, Switch, Table, TableColumn,
+    Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState, Timeline, TimelineEvent, Toast,
+    ToastAction, ToastPress, ToastState, ToastStatus, ToastStack, WaveRevealState, accordion,
+    action_swap, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer,
+    card_header, checkbox, collapsible, digit_swap, input, loader, marquee, metallic_button,
+    pagination, radio_group, sortable_list, split_flap, stateful_button, switch, table, tabs,
+    text_cascade, text_reveal, theme, theme_toggle, ticker, tilt_card, timeline, toast_stack,
+    wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -91,6 +92,9 @@ struct State {
     toasts: ToastState,
     toast_load: Option<String>,
     toast_since: Option<f64>,
+    /// beUI's sortable-list usage example: the studio priorities board — the
+    /// caller-owned order store; the row copy lives in the demo table.
+    tasks: SortableState,
 }
 
 impl Default for State {
@@ -152,10 +156,18 @@ impl Default for State {
             toasts: ToastState::new(),
             toast_load: None,
             toast_since: None,
+            tasks: SortableState::new(
+                TASKS.iter().map(|(id, _, _, _)| id.to_string()).collect(),
+            ),
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
         set_departures(&mut state);
+        // beUI's getItemLabel: the tasks' titles feed the announcements and
+        // the handles' labels.
+        state.tasks.set_labels(
+            TASKS.iter().map(|(id, title, _, _)| (id.to_string(), title.to_string())),
+        );
         state
     }
 }
@@ -167,6 +179,29 @@ const RATIO_LABELS: [&str; 3] = ["16:9", "1:1", "9:16"];
 const RATIOS: [f32; 3] = [16.0 / 9.0, 1.0, 9.0 / 16.0];
 /// beUI's DigitSwap example shape: a code whose trailing digits change.
 const CODES: [&str; 3] = ["GATE 07", "BERTH 14", "DOCK 3B"];
+
+/// beUI's sortable-list usage example: the four studio tasks with the
+/// preview's amber / rose / blue / emerald icon tints (0xRRGGBB).
+const TASKS: [(&str, &str, &str, u32); 4] = [
+    ("research", "Collect references", "Find the right direction", 0xf59e0b),
+    ("design", "Explore the visual system", "Type, color, and composition", 0xf43f5e),
+    ("build", "Build the first prototype", "Make the interaction tangible", 0x3b82f6),
+    ("ship", "Ship something useful", "Polish the details and release", 0x10b981),
+];
+
+/// The sortable demo's copy styles: the eyebrow (`text-[11px] uppercase
+/// tracking-[0.18em]`), the title (`text-lg font-medium tracking-tight`) and
+/// the tabular count (`text-xs tabular-nums`).
+const EYEBROW_FONT: TextStyle =
+    TextStyle { size: 11.0, weight: 500.0, line_height: 16.0, tracking: 2.0, ..type_::BODY };
+const TASK_TITLE_FONT: TextStyle =
+    TextStyle { size: 18.0, weight: 500.0, line_height: 28.0, tracking: -0.25, ..type_::BODY };
+const COUNT_FONT: TextStyle =
+    TextStyle { size: 12.0, weight: 400.0, line_height: 16.0, tracking: 0.0, ..type_::BODY };
+const ROW_TITLE_FONT: TextStyle =
+    TextStyle { size: 14.0, weight: 500.0, line_height: 20.0, tracking: 0.0, ..type_::BODY };
+const ROW_DETAIL_FONT: TextStyle =
+    TextStyle { size: 12.0, weight: 400.0, line_height: 16.0, tracking: 0.0, ..type_::BODY };
 
 /// beUI's split-flap demo: a departures board cycling three snapshots of the
 /// same four flights, its columns five tiles of time and eight of the rest.
@@ -671,6 +706,138 @@ fn shipments(count: usize) -> Vec<Vec<String>> {
             ]
         })
         .collect()
+}
+
+/// beUI's preview row: the tinted icon disc (size-10 rounded-full), the
+/// title/detail copy, the tabular index and the trailing border ring.
+fn task_row(index: usize, id: &str, t: &BeuiTheme) -> El {
+    let Some((_, title, detail, tint)) = TASKS.iter().find(|(key, _, _, _)| *key == id) else {
+        return el().key(format!("task.{id}"));
+    };
+    let tint = Color::srgba((*tint << 8) | 0xFF);
+    let wash = Color::srgba((*tint << 8) | 0x1A);
+    row()
+        .key(format!("task.{id}"))
+        .gap(12.0)
+        .items_center()
+        .child(
+            el()
+                .key(format!("task.disc.{id}"))
+                .size(40.0, 40.0)
+                .radius(20.0)
+                .fill(wash)
+                .center()
+                .child(task_glyph(id, tint)),
+        )
+        .child(
+            col()
+                .key(format!("task.copy.{id}"))
+                .gap(2.0)
+                .grow(1.0)
+                .shrink_by(0.0)
+                .min_w(0.0)
+                .child(
+                    text(*title)
+                        .key(format!("task.title.{id}"))
+                        .font(ROW_TITLE_FONT)
+                        .color(t.text),
+                )
+                .child(
+                    text(*detail)
+                        .key(format!("task.detail.{id}"))
+                        .font(ROW_DETAIL_FONT)
+                        .color(t.text_secondary),
+                ),
+        )
+        .child(
+            text(format!("{:02}", index + 1))
+                .key(format!("task.idx.{id}"))
+                .font(COUNT_FONT)
+                .color(t.text_secondary),
+        )
+        .child(
+            el()
+                .key(format!("task.ring.{id}"))
+                .size(14.0, 14.0)
+                .radius(7.0)
+                .border(1.5, t.separator),
+        )
+}
+
+/// The four preview icons, simplified bar-and-disc reads of the lucide set:
+/// FileText's page with lines, Palette's disc with the thumb hole, Layers'
+/// three sheets and Rocket's rising arrow.
+fn task_glyph(id: &str, color: Color) -> El {
+    let bar = |k: &str, x: f32, y: f32, w: f32, h: f32| {
+        el()
+            .key(format!("task.glyph.{id}.{k}"))
+            .absolute(x, y)
+            .size(w, h)
+            .radius(h / 2.0)
+            .fill(color)
+    };
+    match id {
+        "research" => el()
+            .key(format!("task.glyph.{id}"))
+            .size(14.0, 14.0)
+            .child(
+                el()
+                    .key(format!("task.glyph.{id}.page"))
+                    .absolute(2.0, 1.0)
+                    .size(10.0, 12.0)
+                    .radius(2.0)
+                    .border(1.4, color),
+            )
+            .child(bar("l1", 4.4, 5.2, 5.2, 1.4))
+            .child(bar("l2", 4.4, 7.6, 5.2, 1.4)),
+        "design" => el()
+            .key(format!("task.glyph.{id}"))
+            .size(14.0, 14.0)
+            .child(
+                el()
+                    .key(format!("task.glyph.{id}.pal"))
+                    .absolute(1.5, 1.5)
+                    .size(11.0, 11.0)
+                    .radius(5.5)
+                    .border(1.4, color),
+            )
+            .child(
+                el()
+                    .key(format!("task.glyph.{id}.hole"))
+                    .absolute(5.8, 5.8)
+                    .size(2.4, 2.4)
+                    .radius(1.2)
+                    .fill(color),
+            ),
+        "build" => el()
+            .key(format!("task.glyph.{id}"))
+            .size(14.0, 14.0)
+            .child(bar("a", 3.0, 3.2, 8.0, 1.6))
+            .child(bar("b", 3.0, 6.2, 8.0, 1.6))
+            .child(bar("c", 3.0, 9.2, 8.0, 1.6)),
+        _ => el()
+            .key(format!("task.glyph.{id}"))
+            .size(14.0, 14.0)
+            .child(
+                el()
+                    .key(format!("task.glyph.{id}.arm-l"))
+                    .absolute(3.2, 4.0)
+                    .size(5.0, 1.6)
+                    .radius(0.8)
+                    .fill(color)
+                    .rotate(-std::f32::consts::FRAC_PI_4),
+            )
+            .child(
+                el()
+                    .key(format!("task.glyph.{id}.arm-r"))
+                    .absolute(5.8, 4.0)
+                    .size(5.0, 1.6)
+                    .radius(0.8)
+                    .fill(color)
+                    .rotate(std::f32::consts::FRAC_PI_4),
+            )
+            .child(bar("trail", 6.2, 9.6, 1.6, 3.0)),
+    }
 }
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
@@ -1454,6 +1621,66 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             &t,
         ));
 
+    // beUI's sortable-list usage example: the studio priorities board — the
+    // eyebrow/title/count header, the four task rows with their tinted icon
+    // discs and the undo pill. The order lives in the caller-owned store and
+    // every change routes back through SortableMsg — and unlike the toast
+    // board, no poll drives any of it: the shuffle is event-lane only (the
+    // drag follow and the layout glide are Live bindings and .motion). The
+    // count re-reads the store each build, so it tracks the moves.
+    let tasks_header = row()
+        .key("tasks-header")
+        .w(448.0)
+        .px(4.0)
+        .items_end()
+        .child(
+            col()
+                .key("tasks-heading")
+                .gap(4.0)
+                .grow(1.0)
+                .shrink_by(0.0)
+                .child(
+                    text("IN THE STUDIO")
+                        .key("tasks-eyebrow")
+                        .font(EYEBROW_FONT)
+                        .color(t.text_secondary),
+                )
+                .child(
+                    text("Make room for what matters.")
+                        .key("tasks-title")
+                        .font(TASK_TITLE_FONT)
+                        .color(t.text),
+                ),
+        )
+        .child(
+            text(format!("{:02} tasks", s.tasks.ids().len()))
+                .key("tasks-count")
+                .font(COUNT_FONT)
+                .color(t.text_secondary),
+        );
+    let tasks_section = col()
+        .key("tasks-section")
+        .gap(20.0)
+        .items_center()
+        .child(tasks_header)
+        .child(sortable_list(
+            &s.tasks,
+            SortableList::new().key("tasks"),
+            |s: &mut State, msg| match msg {
+                SortableMsg::Order(next) => {
+                    s.tasks.set_order(next);
+                }
+                SortableMsg::DragStart { id } => s.tasks.begin_drag(&id),
+                SortableMsg::DragEnd { id, before } => s.tasks.end_drag(&id, before),
+                SortableMsg::KeyMove { id, dir } => s.tasks.move_item(&id, dir),
+                SortableMsg::Undo => {
+                    s.tasks.undo();
+                }
+            },
+            |index, id| task_row(index, id, &t),
+            &t,
+        ));
+
     let loaders = row()
         .gap(16.0)
         .center_y()
@@ -1569,7 +1796,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(grid)
             .child(loaders)
             .child(cards)
-            .child(toasts),
+            .child(toasts)
+            .child(tasks_section),
     )
 }
 
@@ -1678,6 +1906,12 @@ fn main() {
                 // The spinner pill: loading never counts down, and the
                 // beat stays disarmed in a snapshot so it holds.
                 s.toasts.loading("Deploying warp core…");
+            }),
+            ("sortable-moved", |s: &mut State| {
+                // The board after a keyboard move: the build row spliced to
+                // the top, beUI's moved announcement live and the undo pill
+                // lit with its snapshot.
+                s.tasks.move_item("build", MoveDirection::First);
             }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
