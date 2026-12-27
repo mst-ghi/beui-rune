@@ -38,6 +38,7 @@ pub mod motion;
 pub mod number;
 pub mod pagination;
 pub mod radio;
+pub mod sortable;
 pub mod split_flap;
 pub mod switch;
 pub mod table;
@@ -75,6 +76,9 @@ pub use motion::{
 pub use number::{DigitSwap, SwapDirection, Ticker, digit_swap, ticker};
 pub use pagination::{Pagination, pagination};
 pub use radio::{RadioGroup, radio_group};
+pub use sortable::{
+    MoveDirection, SortableList, SortableMsg, SortableState, sortable_list, sortable_undo,
+};
 pub use split_flap::{FlapAlign, SPLIT_FLAP_CHARACTERS, SplitFlapBoard, split_flap};
 pub use switch::{Switch, switch};
 pub use table::{CellAlign, SortDirection, SortState, Table, TableColumn, table};
