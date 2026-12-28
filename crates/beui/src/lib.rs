@@ -38,6 +38,7 @@ pub mod motion;
 pub mod number;
 pub mod pagination;
 pub mod radio;
+pub mod range_slider;
 pub mod sortable;
 pub mod split_flap;
 pub mod switch;
@@ -70,12 +71,13 @@ pub use input::{Input, input};
 pub use loader::{Loader, LoaderVariant, loader};
 pub use marquee::{MarqueeDirection, MarqueeState, marquee};
 pub use motion::{
-    BOUNCY, QUICK, SMOOTH, SPRING_LAYOUT, SPRING_MOUSE, SPRING_PRESS, SPRING_REVEAL, SPRING_SWAP,
-    SPRINGY,
+    BOUNCY, QUICK, SMOOTH, SPRING_GLIDE, SPRING_LAYOUT, SPRING_MOUSE, SPRING_PRESS, SPRING_REVEAL,
+    SPRING_SWAP, SPRINGY,
 };
 pub use number::{DigitSwap, SwapDirection, Ticker, digit_swap, ticker};
 pub use pagination::{Pagination, pagination};
 pub use radio::{RadioGroup, radio_group};
+pub use range_slider::{RangeSlider, RangeSliderState, range_slider, snap_slider_value};
 pub use sortable::{
     MoveDirection, SortableList, SortableMsg, SortableState, sortable_list, sortable_undo,
 };
