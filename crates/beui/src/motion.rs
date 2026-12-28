@@ -60,6 +60,15 @@ pub const SPRING_REVEAL: Spring = Spring::new(0.5817, -0.0030);
 /// 4/(ζω) ≈ 0.16 s. Duration 2π/ω ≈ 0.2433 s, bounce 1/ζ − 1 ≈ 0.0328.
 pub const SPRING_MOUSE: Spring = Spring::new(0.2433, 0.0328);
 
+/// beUI's `SPRING_GLIDE` (lib/ease.ts: stiffness 700 / damping 50 / mass 0.5 —
+/// "dragged handles and fills (sliders)": the critically-damped-feeling
+/// `useSpring` follow whose value trails the pointer butterily and never
+/// rebounds off an end) resolved to Rune's perceptual spring: ω = √(k/m) =
+/// √1400 ≈ 37.4166 rad/s, ζ = c / 2√(km) ≈ 1.3363 (overdamped — the
+/// no-rebound read by construction), duration 2π/ω ≈ 0.1679 s, bounce
+/// 1/ζ − 1 ≈ −0.2517, resolved by the undamped period like `SPRING_LAYOUT`.
+pub const SPRING_GLIDE: Spring = Spring::new(0.1679, -0.2517);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +85,7 @@ mod tests {
             ("SPRING_REVEAL", SPRING_REVEAL),
             ("SPRING_PRESS", SPRING_PRESS),
             ("SPRING_MOUSE", SPRING_MOUSE),
+            ("SPRING_GLIDE", SPRING_GLIDE),
         ] {
             assert!(s.duration > 0.0, "{name} duration must be positive");
             assert!(
