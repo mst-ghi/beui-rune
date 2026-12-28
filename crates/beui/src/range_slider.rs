@@ -77,7 +77,7 @@ use rune::{Cursor, Drag, El, Key, KeyEvent, Live, Mods, Phase, Spring, Tx, el};
 use crate::motion::SPRING_GLIDE;
 use crate::theme::BeuiTheme;
 
-// ── beUI's constants, verbatim ──────────────────────────────────────────────
+// ── beUI's constants, verbatim ──────────────────────────────────────────────────────────────────
 
 /// Track height (`h-10`).
 const TRACK_H: f32 = 40.0;
@@ -114,7 +114,7 @@ const MAX_TICKS: usize = 50;
 /// single overshoot where Motion wobbles twice.
 const SPRING_BOUNCY: Spring = Spring::new(0.2535, 1.0);
 
-// ── the value math (beUI's useSlider, verbatim) ─────────────────────────────
+// ── the value math (beUI's useSlider, verbatim) ─────────────────────────────────────────────────────────────
 
 /// JS `Math.round` (half toward +∞) — Rust's `f32::round` rounds half away
 /// from zero, and beUI's snap walks the JS semantics.
