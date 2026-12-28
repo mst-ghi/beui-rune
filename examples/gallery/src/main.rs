@@ -4,8 +4,8 @@
 //! `cargo run -p gallery -- --snap target/gallery.png` renders headlessly;
 //! `-- --scene dark --snap target/gallery-dark.png` snapshots the dark theme.
 //! Scenes pinning rows far down the page (the CTA states, the deploy swap,
-//! the parked tilt card, the toast stack, the sortable board)
-//! read best with the window grown to fit the content:
+//! the parked tilt card, the toast stack, the sortable board, the range
+//! demo) read best with the window grown to fit the content:
 //! `-- --scene cta-loading --size 640x3400 --snap target/cta-loading.png`.
 
 #![forbid(unsafe_code)]
@@ -15,15 +15,15 @@ use beui::{
     Badge, BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card,
     CardFooter, CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState,
     DigitSwap, Input, Loader, LoaderVariant, MarqueeState, MetallicState, MoveDirection,
-    Pagination, RadioGroup, SortDirection, SortState, SortableList, SortableMsg, SortableState,
-    Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem, Switch, Table, TableColumn,
-    Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState, Timeline, TimelineEvent, Toast,
-    ToastAction, ToastPress, ToastState, ToastStatus, ToastStack, WaveRevealState, accordion,
-    action_swap, alert, aspect_ratio, avatar_group, badge, breadcrumb, button, card, card_footer,
-    card_header, checkbox, collapsible, digit_swap, input, loader, marquee, metallic_button,
-    pagination, radio_group, sortable_list, split_flap, stateful_button, switch, table, tabs,
-    text_cascade, text_reveal, theme, theme_toggle, ticker, tilt_card, timeline, toast_stack,
-    wave_reveal,
+    Pagination, RadioGroup, RangeSlider, RangeSliderState, SortDirection, SortState, SortableList,
+    SortableMsg, SortableState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem,
+    Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState,
+    Timeline, TimelineEvent, Toast, ToastAction, ToastPress, ToastState, ToastStatus, ToastStack,
+    WaveRevealState, accordion, action_swap, alert, aspect_ratio, avatar_group, badge, breadcrumb,
+    button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input, loader,
+    marquee, metallic_button, pagination, radio_group, range_slider, sortable_list, split_flap,
+    stateful_button, switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker,
+    tilt_card, timeline, toast_stack, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -95,6 +95,10 @@ struct State {
     /// beUI's sortable-list usage example: the studio priorities board — the
     /// caller-owned order store; the row copy lives in the demo table.
     tasks: SortableState,
+    /// beUI's range-slider usage example: the drag-the-handle row — the
+    /// caller owns the value, the lanes live in the store.
+    range: f32,
+    slider: RangeSliderState,
 }
 
 impl Default for State {
@@ -159,6 +163,8 @@ impl Default for State {
             tasks: SortableState::new(
                 TASKS.iter().map(|(id, _, _, _)| id.to_string()).collect(),
             ),
+            range: 40.0,
+            slider: RangeSliderState::new(),
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -1755,6 +1761,44 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             ),
         );
 
+    // beUI's range-slider usage example: the drag-the-handle row — the
+    // prompt and the count re-reading the caller's value above the slider
+    // (the caller owns the value; the lanes live in the store). Sound is the
+    // port's one deferred lane, so the demo carries the silent read.
+    let range_demo = col()
+        .key("range-demo")
+        .gap(12.0)
+        .w(384.0)
+        .child(
+            row()
+                .key("range-header")
+                .w_full()
+                .items_center()
+                .child(
+                    text("Drag the handle")
+                        .key("range-prompt")
+                        .font(type_::BODY)
+                        .color(t.text_secondary)
+                        .grow(1.0),
+                )
+                .child(
+                    text(format!("{}", s.range))
+                        .key("range-count")
+                        .font(type_::BODY)
+                        .color(t.text),
+                ),
+        )
+        .child(range_slider(
+            &s.slider,
+            RangeSlider::new()
+                .value(s.range)
+                .step(5.0)
+                .width(384.0)
+                .label("Value"),
+            |s: &mut State, v| s.range = v,
+            &t,
+        ));
+
     col().w_full().h_full().fill(t.bg).child(
         col()
             .w_full()
@@ -1797,7 +1841,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(loaders)
             .child(cards)
             .child(toasts)
-            .child(tasks_section),
+            .child(tasks_section)
+            .child(range_demo),
     )
 }
 
@@ -1912,6 +1957,12 @@ fn main() {
                 // the top, beUI's moved announcement live and the undo pill
                 // lit with its snapshot.
                 s.tasks.move_item("build", MoveDirection::First);
+            }),
+            ("range-slider", |s: &mut State| {
+                // The demo parked at 65: the thumb and the fill ride the
+                // caller-owned value through the store's lanes, and a fresh
+                // mount lands at its value at once.
+                s.range = 65.0;
             }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
