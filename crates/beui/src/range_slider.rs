@@ -558,7 +558,7 @@ fn commit_at<S: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use rune::{col, Cx, Env, KeyEvent, Key, Mods, Runtime};
+    use rune::{col, Cx, Env, KeyEvent, Mods, Runtime};
 
     use super::*;
     use crate::theme::theme;
