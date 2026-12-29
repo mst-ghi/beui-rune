@@ -720,8 +720,9 @@ fn task_row(index: usize, id: &str, t: &BeuiTheme) -> El {
     let Some((_, title, detail, tint)) = TASKS.iter().find(|(key, _, _, _)| *key == id) else {
         return el().key(format!("task.{id}"));
     };
-    let tint = Color::srgba((*tint << 8) | 0xFF);
-    let wash = Color::srgba((*tint << 8) | 0x1A);
+    let tint_raw = *tint;
+    let tint = Color::srgba((tint_raw << 8) | 0xFF);
+    let wash = Color::srgba((tint_raw << 8) | 0x1A);
     row()
         .key(format!("task.{id}"))
         .gap(12.0)
@@ -1678,12 +1679,14 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 }
                 SortableMsg::DragStart { id } => s.tasks.begin_drag(&id),
                 SortableMsg::DragEnd { id, before } => s.tasks.end_drag(&id, before),
-                SortableMsg::KeyMove { id, dir } => s.tasks.move_item(&id, dir),
+                SortableMsg::KeyMove { id, dir } => {
+                    s.tasks.move_item(&id, dir);
+                }
                 SortableMsg::Undo => {
                     s.tasks.undo();
                 }
             },
-            |index, id| task_row(index, id, &t),
+            move |index, id| task_row(index, id, &t),
             &t,
         ));
 
