@@ -460,7 +460,7 @@ pub fn action_swap<S: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use rune::{Color, Cx, Env, Runtime, Tx, col, el, text};
+    use rune::{Color, Cx, Env, Runtime, col, el};
 
     use super::*;
     use crate::theme::theme;
