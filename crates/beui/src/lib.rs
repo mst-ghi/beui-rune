@@ -22,6 +22,7 @@
 pub mod accordion;
 pub mod action_swap;
 pub mod alert;
+pub mod arc_picker;
 pub mod aspect_ratio;
 pub mod avatar;
 pub mod badge;
@@ -55,6 +56,7 @@ pub mod wave_reveal;
 pub use accordion::{Accordion, AccordionItem, accordion};
 pub use action_swap::{ActionSwap, SwapAnimation, SwapItem, SwapSize, SwapVariant, action_swap};
 pub use alert::{Alert, AlertVariant, alert};
+pub use arc_picker::{ArcPicker, ArcPickerOption, ArcPickerSide, ArcPickerState, arc_picker};
 pub use aspect_ratio::{AspectRatio, aspect_ratio};
 pub use avatar::{Avatar, AvatarGroup, avatar_group};
 pub use badge::{Badge, BadgeVariant, badge};
