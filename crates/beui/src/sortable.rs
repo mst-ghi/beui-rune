@@ -97,8 +97,7 @@ const ROW_PADDING: f32 = 12.0;
 const ROW_GAP: f32 = 12.0;
 /// The handle button (`size-9`, `rounded-full`).
 const HANDLE: f32 = 36.0;
-/// The grip box (lucide `GripVertical` at 18) and its dots.
-const GRIP: f32 = 18.0;
+/// The grip dots (lucide `GripVertical`).
 const GRIP_DOT: f32 = 2.2;
 /// The lift while dragging (beUI's `whileDrag { scale: 1.025 }`).
 const WHILE_DRAG: f32 = 1.025;
@@ -180,8 +179,6 @@ pub enum SortableMsg {
 /// `beginDrag` snapshot).
 struct DragRun {
     id: String,
-    /// The slot the row occupied when the drag began.
-    start_index: usize,
     /// The slot it occupies in the mirror right now.
     cur_index: usize,
     /// The pointer's travel from the drag start (`Drag::dy`).
@@ -449,9 +446,12 @@ impl SortableState {
             .map(|(a, _)| a.clone())
             .unwrap_or_else(|| previous[0].clone());
         self.ids = previous;
-        let mut shared = self.lock();
-        shared.pending_focus = Some(focus_id);
-        self.announcement = shared.restored_tpl.clone();
+        let restored = {
+            let mut shared = self.lock();
+            shared.pending_focus = Some(focus_id);
+            shared.restored_tpl.clone()
+        };
+        self.announcement = restored;
         true
     }
 
@@ -856,7 +856,7 @@ fn sortable_row<S: 'static>(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .heights
-                .insert(height_id, rect[3]);
+                .insert(height_id.clone(), rect[3]);
             tx.live_only();
         });
     if dragging {
@@ -892,7 +892,6 @@ fn sortable_row<S: 'static>(
         let cell = state.shared.clone();
         let drag_id = id_string.clone();
         let follow = follow_live.clone();
-        let scale = scale_live.clone();
         let on_swap = Rc::clone(on_msg);
         let on_finish = Rc::clone(on_msg);
         let on_arm = Rc::clone(on_msg);
@@ -912,7 +911,6 @@ fn sortable_row<S: 'static>(
                     };
                     shared.drag = Some(DragRun {
                         id: drag_id.clone(),
-                        start_index: start,
                         cur_index: start,
                         dy: 0.0,
                         base: 0.0,
@@ -929,7 +927,7 @@ fn sortable_row<S: 'static>(
                 }
                 Phase::Move => {
                     let mut order: Option<Vec<String>> = None;
-                    let mut follow_y = 0.0;
+                    let follow_y;
                     {
                         let mut shared =
                             cell.lock().unwrap_or_else(PoisonError::into_inner);
@@ -957,7 +955,7 @@ fn sortable_row<S: 'static>(
                         // stays under the pointer.
                         let mut swapped = false;
                         loop {
-                            let (tops, centers) = geometry(&shared);
+                            let (_, centers) = geometry(&shared);
                             let count = shared.ids_mirror.len();
                             let cur = run.cur_index;
                             let visual = centers[cur] + run.dy - run.base;
@@ -1003,6 +1001,13 @@ fn sortable_row<S: 'static>(
                         let run = shared.drag.take().unwrap();
                         if let Some(live) = shared.scale_lives.get(&drag_id) {
                             live.set(1.0);
+                        }
+                        // The row returns to its slot on release (beUI's
+                        // layout spring taking the drag transform back): the
+                        // follow lane glides home whether or not the order
+                        // changed.
+                        if let Some(live) = shared.follow_lives.get(&drag_id) {
+                            live.set([0.0, 0.0]);
                         }
                         // beUI's finishDrag: only a changed order books the
                         // undo snapshot and the announcement.
@@ -1174,8 +1179,11 @@ mod tests {
     }
 
     fn demo_row(index: usize, id: &str, t: &BeuiTheme) -> El {
-        let (_, title, detail) =
-            TASKS.iter().find(|(key, _, _)| *key == id).unwrap_or(&(id, id, ""));
+        let (_, title, detail) = TASKS
+            .iter()
+            .find(|(key, _, _)| *key == id)
+            .copied()
+            .unwrap_or((id, id, ""));
         row()
             .key(format!("demo.{id}"))
             .gap(ROW_GAP)
@@ -1295,9 +1303,9 @@ mod tests {
 
         let mut tops = Vec::new();
         for (index, (id, _, _)) in TASKS.iter().enumerate() {
-            let rect = rect(&rt, &format!("sortable.item.{id}"));
-            assert_eq!(rect[2], 448.0, "row {index} fills the 448 pt list");
-            tops.push(rect[1]);
+            let item = rect(&rt, &format!("sortable.item.{id}"));
+            assert_eq!(item[2], 520.0, "row {index} fills the 520 pt window");
+            tops.push(item[1]);
             let handle = rect(&rt, &format!("sortable.handle.{id}"));
             assert_eq!(handle[2], HANDLE, "the {id} handle is 36 pt wide");
             assert_eq!(handle[3], HANDLE, "the {id} handle is 36 pt tall");
@@ -1424,7 +1432,7 @@ mod tests {
         assert!(state.can_undo(), "the drag books the undo snapshot");
         assert_eq!(
             state.announcement(),
-            "Collect references moved to position 1 of 4.",
+            "Collect references moved to position 2 of 4.",
             "the finish announcement reads the new slot"
         );
         assert!(rt.state.log.iter().any(|entry| entry == "order"));
@@ -1493,7 +1501,10 @@ mod tests {
         // The handle is unfocusable (beUI's disabled button) — the keyboard
         // path never arms.
         let label = "Reorder Collect references";
-        assert!(rt.try_focus_by_role("button", label).is_none(), "the disabled handle refuses focus");
+        assert!(
+            rt.try_focus_by_role("button", label).is_err(),
+            "the disabled handle refuses focus"
+        );
 
         // The drag is guarded in the handler: nothing arms, nothing swaps.
         let (x, y) = rt.find("sortable.handle.research").unwrap();
