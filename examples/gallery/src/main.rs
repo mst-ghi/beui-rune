@@ -11,19 +11,20 @@
 #![forbid(unsafe_code)]
 
 use beui::{
-    Accordion, AccordionItem, ActionSwap, Alert, AlertVariant, AspectRatio, Avatar, AvatarGroup,
-    Badge, BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card,
-    CardFooter, CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState,
-    DigitSwap, Input, Loader, LoaderVariant, MarqueeState, MetallicState, MoveDirection,
-    Pagination, RadioGroup, RangeSlider, RangeSliderState, SortDirection, SortState, SortableList,
-    SortableMsg, SortableState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem,
-    Switch, Table, TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState,
-    Timeline, TimelineEvent, Toast, ToastAction, ToastPress, ToastState, ToastStatus, ToastStack,
-    WaveRevealState, accordion, action_swap, alert, aspect_ratio, avatar_group, badge, breadcrumb,
-    button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input, loader,
-    marquee, metallic_button, pagination, radio_group, range_slider, sortable_list, split_flap,
-    stateful_button, switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker,
-    tilt_card, timeline, toast_stack, wave_reveal,
+    Accordion, AccordionItem, ActionSwap, Alert, AlertVariant, ArcPicker, ArcPickerOption,
+    ArcPickerSide, ArcPickerState, AspectRatio, Avatar, AvatarGroup, Badge, BadgeVariant,
+    BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter, CardHeader,
+    CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState, DigitSwap, Input, Loader,
+    LoaderVariant, MarqueeState, MetallicState, MoveDirection, Pagination, RadioGroup,
+    RangeSlider, RangeSliderState, SortDirection, SortState, SortableList, SortableMsg,
+    SortableState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem, Switch, Table,
+    TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState, Timeline,
+    TimelineEvent, Toast, ToastAction, ToastPress, ToastState, ToastStatus, ToastStack,
+    WaveRevealState, accordion, action_swap, alert, arc_picker, aspect_ratio, avatar_group, badge,
+    breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input,
+    loader, marquee, metallic_button, pagination, radio_group, range_slider, sortable_list,
+    split_flap, stateful_button, switch, table, tabs, text_cascade, text_reveal, theme,
+    theme_toggle, ticker, tilt_card, timeline, toast_stack, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -99,6 +100,11 @@ struct State {
     /// caller owns the value, the lanes live in the store.
     range: f32,
     slider: RangeSliderState,
+    /// beUI's arc-picker usage example: the time-of-day wheel — the caller
+    /// owns the value and the curve side; the lanes live in the store.
+    arc: ArcPickerState,
+    arc_value: String,
+    arc_side: ArcPickerSide,
 }
 
 impl Default for State {
@@ -165,6 +171,9 @@ impl Default for State {
             ),
             range: 40.0,
             slider: RangeSliderState::new(),
+            arc: ArcPickerState::new(),
+            arc_value: "golden-hour".to_string(),
+            arc_side: ArcPickerSide::Right,
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -193,6 +202,33 @@ const TASKS: [(&str, &str, &str, u32); 4] = [
     ("design", "Explore the visual system", "Type, color, and composition", 0xf43f5e),
     ("build", "Build the first prototype", "Make the interaction tangible", 0x3b82f6),
     ("ship", "Ship something useful", "Polish the details and release", 0x10b981),
+];
+
+/// beUI's arc-picker usage example: the twenty-two times of day the preview
+/// wheels through.
+const ARC_TIMES: [(&str, &str); 22] = [
+    ("first-light", "First light"),
+    ("dawn", "Dawn"),
+    ("daybreak", "Daybreak"),
+    ("sunrise", "Sunrise"),
+    ("early-morning", "Early morning"),
+    ("morning", "Morning"),
+    ("late-morning", "Late morning"),
+    ("midday", "Midday"),
+    ("noon", "Noon"),
+    ("afternoon", "Afternoon"),
+    ("golden-hour", "Golden hour"),
+    ("sunset", "Sunset"),
+    ("blue-hour", "Blue hour"),
+    ("dusk", "Dusk"),
+    ("twilight", "Twilight"),
+    ("evening", "Evening"),
+    ("nightfall", "Nightfall"),
+    ("night", "Night"),
+    ("late-night", "Late night"),
+    ("midnight", "Midnight"),
+    ("deep-night", "Deep night"),
+    ("starlight", "Starlight"),
 ];
 
 /// The sortable demo's copy styles: the eyebrow (`text-[11px] uppercase
@@ -1802,6 +1838,66 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             &t,
         ));
 
+    // beUI's arc-picker usage example: the curve-side fieldset over the
+    // time-of-day wheel — the caller owns the value and the side, the
+    // lanes live in the store (unlike the toast board, no poll drives any
+    // of it). The demo carries beUI's own knobs (radius 260, nine shown,
+    // 48 pt rows over the 576 pt preview width).
+    let arc_options = ARC_TIMES
+        .iter()
+        .map(|(value, label)| ArcPickerOption::new(*value, *label))
+        .collect::<Vec<ArcPickerOption>>();
+    let arc_sides = [
+        ("Top", ArcPickerSide::Top),
+        ("Bottom", ArcPickerSide::Bottom),
+        ("Left", ArcPickerSide::Left),
+        ("Right", ArcPickerSide::Right),
+    ];
+    let mut arc_fieldset = row().key("arc-fieldset").gap(8.0).items_center();
+    for (label, side) in arc_sides {
+        arc_fieldset = arc_fieldset.child(button(
+            label,
+            Button::new()
+                .size(ButtonSize::Small)
+                .variant(if s.arc_side == side {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Ghost
+                }),
+            move |s: &mut State| s.arc_side = side,
+            &t,
+        ));
+    }
+    let arc_demo = col()
+        .key("arc-demo")
+        .gap(12.0)
+        .items_center()
+        .w(576.0)
+        .child(arc_fieldset)
+        .child(arc_picker(
+            &s.arc,
+            ArcPicker::new()
+                .options(arc_options)
+                .value(s.arc_value.clone())
+                .side(s.arc_side)
+                .radius(260.0)
+                .visible_count(9.0)
+                .item_height(48.0)
+                .label("Time of day"),
+            |s: &mut State, value| s.arc_value = value,
+            &t,
+        ))
+        .child(
+            text(if s.arc_side.horizontal() {
+                "Drag horizontally, scroll or use the arrow keys."
+            } else {
+                "Drag vertically, scroll or use the arrow keys."
+            })
+            .key("arc-hint")
+            .font(COUNT_FONT)
+            .color(t.text_secondary),
+        );
+
     col().w_full().h_full().fill(t.bg).child(
         col()
             .w_full()
@@ -1845,7 +1941,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(cards)
             .child(toasts)
             .child(tasks_section)
-            .child(range_demo),
+            .child(range_demo)
+            .child(arc_demo),
     )
 }
 
@@ -1966,6 +2063,13 @@ fn main() {
                 // caller-owned value through the store's lanes, and a fresh
                 // mount lands at its value at once.
                 s.range = 65.0;
+            }),
+            ("arc-picker", |s: &mut State| {
+                // The wheel parked on Sunset, bowing right: the bracket and
+                // the labels ride the caller-owned value through the
+                // store's lanes, and a fresh mount lands at its value at
+                // once.
+                s.arc_value = "sunset".to_string();
             }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
