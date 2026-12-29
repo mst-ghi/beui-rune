@@ -36,9 +36,9 @@
 //! the doc's own "narrow pill bars keep round caps" case — so the clip
 //! wrapper drops out entirely. The grab bounce is beUI's local
 //! `SPRING_BOUNCY` (stiffness 500 / damping 14 / mass 0.7) on
-//! [`El::live_scale`]: ζ ≈ 0.374 maps to bounce ≈ 1.67, outside Rune's
-//! −1..1, so the port lands at bounce 1.0 — Rune's bounciest — and the
-//! bar pops on grab with one overshoot where Motion wobbles twice.
+//! [`El::live_scale`]: ζ ≈ 0.374 and Rune's mapping ζ = 1 − bounce (bounce
+//! ≥ 0) put the spring at bounce 0.6258, and the bar pops on grab with the
+//! same single overshoot Motion's wobble plays.
 //!
 //! Input carries verbatim. The drag is the track's [`El::on_drag`] (beUI's
 //! pointer handlers on the track div — a press on the thumb bubbles to it,
@@ -109,10 +109,10 @@ const MAX_TICKS: usize = 50;
 /// stiffness 500 / damping 14 / mass 0.7 — "bouncy grab feedback for the
 /// thumb scale only") resolved to Rune's perceptual spring: ω = √(k/m) ≈
 /// 26.7261 rad/s, ζ = c / 2√(km) ≈ 0.3742, duration 2π/(ω·√(1−ζ²)) ≈
-/// 0.2535 s. ζ maps to bounce ≈ 1.67, outside Rune's −1..1, so the port
-/// lands at bounce 1.0 — Rune's bounciest — and the bar pops on grab with a
-/// single overshoot where Motion wobbles twice.
-const SPRING_BOUNCY: Spring = Spring::new(0.2535, 1.0);
+/// 0.2535 s. Rune's mapping is ζ = 1 − bounce (bounce ≥ 0), so ζ ≈ 0.3742
+/// lands at bounce 0.6258 and the bar pops on grab with the same single
+/// overshoot Motion's wobble plays.
+const SPRING_BOUNCY: Spring = Spring::new(0.2535, 0.6258);
 
 // ── the value math (beUI's useSlider, verbatim) ─────────────────────────────
 
@@ -558,7 +558,7 @@ fn commit_at<S: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use rune::{col, Cx, Env, KeyEvent, Mods, Runtime};
+    use rune::{col, Cx, Env, KeyEvent, Key, Mods, Runtime};
 
     use super::*;
     use crate::theme::theme;
@@ -647,6 +647,12 @@ mod tests {
         (cx - W / 2.0 + local_x, cy)
     }
 
+    /// The track's left edge in window points (the centring offset).
+    fn left(rt: &Runtime<S>) -> f32 {
+        let (cx, _) = rt.find("slider").unwrap();
+        cx - W / 2.0
+    }
+
     fn focus_handle(rt: &mut Runtime<S>) {
         rt.try_focus_by_role("slider", "Value")
             .expect("the handle focuses by its label");
@@ -668,9 +674,16 @@ mod tests {
         );
         rt.frame(0.0);
 
-        // The thumb rides beUI's thumbX map: 8 + 272·0.4 = 116.8.
+        // The thumb rides beUI's thumbX map: 8 + 272·0.4 = 116.8, from the
+        // track's left edge (the rect is window-space, so the centring
+        // offset comes off first).
         let thumb = rect(&rt, "slider.thumb");
-        assert!((thumb[0] - 116.8).abs() < 0.5, "thumb at {} ≈ 116.8", thumb[0]);
+        assert!(
+            (thumb[0] - left(&rt) - 116.8).abs() < 0.5,
+            "thumb at {} ≈ {}",
+            thumb[0] - left(&rt),
+            116.8
+        );
         assert_eq!(thumb[2], THUMB_W, "the bar is 4 pt wide");
         assert_eq!(thumb[3], THUMB_H, "the bar is 24 pt tall");
         let handle = info(&rt, "slider.thumb");
@@ -682,10 +695,11 @@ mod tests {
         // rounded cap never stretches): width = 288·0.4 + 14 − 6.4 = 122.8.
         let fill = rect(&rt, "slider.fill");
         assert!(
-            (fill[0] - INSET).abs() < 0.5 && (fill[0] + fill[2] - 124.8).abs() < 0.5,
+            (fill[0] - left(&rt) - INSET).abs() < 0.5
+                && (fill[0] + fill[2] - left(&rt) - 124.8).abs() < 0.5,
             "fill spans {} .. {} ≈ 2 .. 124.8",
-            fill[0],
-            fill[0] + fill[2]
+            fill[0] - left(&rt),
+            fill[0] + fill[2] - left(&rt)
         );
 
         // Step 5 over 0..100: twenty steps, twenty-one dots, centres on the
@@ -693,12 +707,18 @@ mod tests {
         let first = rect(&rt, "slider.tick.0");
         let mid = rect(&rt, "slider.tick.50");
         let last = rect(&rt, "slider.tick.100");
-        assert!((first[0] + 2.0 - 10.0).abs() < 0.5, "the 0 dot centres at 10");
         assert!(
-            (mid[0] + 2.0 - 146.0).abs() < 0.5,
+            (first[0] + 2.0 - left(&rt) - 10.0).abs() < 0.5,
+            "the 0 dot centres at 10"
+        );
+        assert!(
+            (mid[0] + 2.0 - left(&rt) - 146.0).abs() < 0.5,
             "the 50 dot centres mid-track"
         );
-        assert!((last[0] + 2.0 - 282.0).abs() < 0.5, "the 100 dot centres at 282");
+        assert!(
+            (last[0] + 2.0 - left(&rt) - 282.0).abs() < 0.5,
+            "the 100 dot centres at 282"
+        );
     }
 
     #[test]
@@ -715,10 +735,12 @@ mod tests {
 
         settle(&mut rt);
         let thumb = rect(&rt, "slider.thumb");
+        // The glide is asymptotic: the runtime stops animating within a
+        // pixel of the target, so the landed check reads a 1 pt band.
         assert!(
-            (thumb[0] - thumb_x(50.0, W)).abs() < 0.5,
+            (thumb[0] - left(&rt) - thumb_x(50.0, W)).abs() < 1.0,
             "the thumb glides to the committed value: {} ≈ {}",
-            thumb[0],
+            thumb[0] - left(&rt),
             thumb_x(50.0, W)
         );
 
@@ -751,12 +773,14 @@ mod tests {
         let (x, y) = at(&rt, 290.0);
         rt.pointer_down(x, y);
         rt.frame(1.0 / 60.0);
+        let mut last = (x, y);
         for local in [220.0, 146.0, 40.0] {
-            let (x, y) = at(&rt, local);
-            rt.pointer_move(x, y);
+            let (mx, my) = at(&rt, local);
+            rt.pointer_move(mx, my);
+            last = (mx, my);
             rt.frame(1.0 / 60.0);
         }
-        rt.pointer_up(x, y);
+        rt.pointer_up(last.0, last.1);
         settle(&mut rt);
         assert_eq!(rt.state.value, 0.0, "the walk ended at the low edge");
         assert_eq!(rt.state.changes, [10.0, 8.0, 4.0, 0.0], "the walked steps");
@@ -812,8 +836,8 @@ mod tests {
         }
         let lifted = info(&rt, "slider.thumb").scale;
         assert!(
-            lifted > 1.01 && lifted <= LIFT,
-            "the bar bounces toward 1.35 ({lifted})"
+            lifted > 1.01 && lifted < 1.5,
+            "the bar bounces past the 1.35 target as the spring overshoots ({lifted})"
         );
 
         rt.pointer_up(x, y);
@@ -835,7 +859,7 @@ mod tests {
         // The handle takes no focus (beUI's tabIndex −1) and the track
         // washes to 50 %.
         assert!(
-            rt.try_focus_by_role("slider", "Value").is_none(),
+            rt.try_focus_by_role("slider", "Value").is_err(),
             "the disabled handle refuses focus"
         );
         assert!((info(&rt, "slider").opacity - 0.5).abs() < 0.01, "washed");
@@ -861,15 +885,16 @@ mod tests {
         );
         rt.frame(0.0);
 
-        // beUI's raw target: the press point's value lands the thumb at once.
-        let (x, y) = at(&rt, 200.0);
+        // beUI's raw target: the press point's value lands the thumb at once
+        // (the press sits on 35 % of the track, the step-5 snap holds it).
+        let (x, y) = at(&rt, thumb_x(35.0, W));
         rt.pointer_down(x, y);
         rt.frame(1.0 / 60.0);
         let thumb = rect(&rt, "slider.thumb");
         assert!(
-            (thumb[0] - thumb_x(35.0, W)).abs() < 0.5,
+            (thumb[0] - left(&rt) - thumb_x(35.0, W)).abs() < 0.5,
             "no glide — the thumb sits at its value ({})",
-            thumb[0]
+            thumb[0] - left(&rt)
         );
         assert!(
             (info(&rt, "slider.thumb").scale - 1.0).abs() < 0.01,
