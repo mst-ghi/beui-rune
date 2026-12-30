@@ -15,16 +15,18 @@ use beui::{
     ArcPickerSide, ArcPickerState, AspectRatio, Avatar, AvatarGroup, Badge, BadgeVariant,
     BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter, CardHeader,
     CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState, DigitSwap, Input, Loader,
-    LoaderVariant, MarqueeState, MetallicState, MoveDirection, Pagination, RadioGroup,
-    RangeSlider, RangeSliderState, SortDirection, SortState, SortableList, SortableMsg,
+    LoaderVariant, MarqueeState, MetallicState, MoveDirection, Pagination, Parallax, RadioGroup,
+    RangeSlider, RangeSliderState, ScrollArea, ScrollProgress, ScrollReveal, ScrollRevealState,
+    ScrollState, ScrollTarget, ScrollTo, SortDirection, SortState, SortableList, SortableMsg,
     SortableState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem, Switch, Table,
     TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState, Timeline,
-    TimelineEvent, Toast, ToastAction, ToastPress, ToastState, ToastStatus, ToastStack,
+    TimelineEvent, Toast, ToastAction, ToastPress, ToastStack, ToastState, ToastStatus,
     WaveRevealState, accordion, action_swap, alert, arc_picker, aspect_ratio, avatar_group, badge,
     breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input,
-    loader, marquee, metallic_button, pagination, radio_group, range_slider, sortable_list,
-    split_flap, stateful_button, switch, table, tabs, text_cascade, text_reveal, theme,
-    theme_toggle, ticker, tilt_card, timeline, toast_stack, wave_reveal,
+    loader, marquee, metallic_button, pagination, parallax, radio_group, range_slider, scroll_area,
+    scroll_progress_bar, scroll_reveal, scroll_to, sortable_list, split_flap, stateful_button,
+    switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker, tilt_card,
+    timeline, toast_stack, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -105,7 +107,26 @@ struct State {
     arc: ArcPickerState,
     arc_value: String,
     arc_side: ArcPickerSide,
+    /// beUI's scroll-animation usage example: the smooth-scroll box and the
+    /// kit around it — the store feeds the bar, the parallax pill and the
+    /// two reveals (the head card sits in view, the tail one below the fold).
+    scroll: ScrollState,
+    reveal_head: ScrollRevealState,
+    reveal_tail: ScrollRevealState,
 }
+
+/// beUI's scroll-animation demo knobs: the smooth-scroll preview's box
+/// (`h-64`) over 384 pt of width, 44 pt sections, and the kit's two reveal
+/// cards and parallax stage between them.
+const SCROLL_BOX_W: f32 = 384.0;
+const SCROLL_BOX_H: f32 = 256.0;
+const SCROLL_SECTION_H: f32 = 44.0;
+const SCROLL_STAGE_H: f32 = 60.0;
+const SCROLL_REVEAL_H: f32 = 72.0;
+/// The demo content's total (15 sections, the stage, two reveals) and the
+/// range the box can scroll — the snapshot beat's park target.
+const SCROLL_CONTENT_H: f32 = 15.0 * SCROLL_SECTION_H + SCROLL_STAGE_H + 2.0 * SCROLL_REVEAL_H;
+const SCROLL_MAX: f32 = SCROLL_CONTENT_H - SCROLL_BOX_H;
 
 impl Default for State {
     fn default() -> Self {
@@ -166,14 +187,15 @@ impl Default for State {
             toasts: ToastState::new(),
             toast_load: None,
             toast_since: None,
-            tasks: SortableState::new(
-                TASKS.iter().map(|(id, _, _, _)| id.to_string()).collect(),
-            ),
+            tasks: SortableState::new(TASKS.iter().map(|(id, _, _, _)| id.to_string()).collect()),
             range: 40.0,
             slider: RangeSliderState::new(),
             arc: ArcPickerState::new(),
             arc_value: "golden-hour".to_string(),
             arc_side: ArcPickerSide::Right,
+            scroll: ScrollState::new(),
+            reveal_head: ScrollRevealState::new(),
+            reveal_tail: ScrollRevealState::new(),
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -181,7 +203,9 @@ impl Default for State {
         // beUI's getItemLabel: the tasks' titles feed the announcements and
         // the handles' labels.
         state.tasks.set_labels(
-            TASKS.iter().map(|(id, title, _, _)| (id.to_string(), title.to_string())),
+            TASKS
+                .iter()
+                .map(|(id, title, _, _)| (id.to_string(), title.to_string())),
         );
         state
     }
@@ -198,10 +222,30 @@ const CODES: [&str; 3] = ["GATE 07", "BERTH 14", "DOCK 3B"];
 /// beUI's sortable-list usage example: the four studio tasks with the
 /// preview's amber / rose / blue / emerald icon tints (0xRRGGBB).
 const TASKS: [(&str, &str, &str, u32); 4] = [
-    ("research", "Collect references", "Find the right direction", 0xf59e0b),
-    ("design", "Explore the visual system", "Type, color, and composition", 0xf43f5e),
-    ("build", "Build the first prototype", "Make the interaction tangible", 0x3b82f6),
-    ("ship", "Ship something useful", "Polish the details and release", 0x10b981),
+    (
+        "research",
+        "Collect references",
+        "Find the right direction",
+        0xf59e0b,
+    ),
+    (
+        "design",
+        "Explore the visual system",
+        "Type, color, and composition",
+        0xf43f5e,
+    ),
+    (
+        "build",
+        "Build the first prototype",
+        "Make the interaction tangible",
+        0x3b82f6,
+    ),
+    (
+        "ship",
+        "Ship something useful",
+        "Polish the details and release",
+        0x10b981,
+    ),
 ];
 
 /// beUI's arc-picker usage example: the twenty-two times of day the preview
@@ -234,16 +278,41 @@ const ARC_TIMES: [(&str, &str); 22] = [
 /// The sortable demo's copy styles: the eyebrow (`text-[11px] uppercase
 /// tracking-[0.18em]`), the title (`text-lg font-medium tracking-tight`) and
 /// the tabular count (`text-xs tabular-nums`).
-const EYEBROW_FONT: TextStyle =
-    TextStyle { size: 11.0, weight: 500.0, line_height: 16.0, tracking: 2.0, ..type_::BODY };
-const TASK_TITLE_FONT: TextStyle =
-    TextStyle { size: 18.0, weight: 500.0, line_height: 28.0, tracking: -0.25, ..type_::BODY };
-const COUNT_FONT: TextStyle =
-    TextStyle { size: 12.0, weight: 400.0, line_height: 16.0, tracking: 0.0, ..type_::BODY };
-const ROW_TITLE_FONT: TextStyle =
-    TextStyle { size: 14.0, weight: 500.0, line_height: 20.0, tracking: 0.0, ..type_::BODY };
-const ROW_DETAIL_FONT: TextStyle =
-    TextStyle { size: 12.0, weight: 400.0, line_height: 16.0, tracking: 0.0, ..type_::BODY };
+const EYEBROW_FONT: TextStyle = TextStyle {
+    size: 11.0,
+    weight: 500.0,
+    line_height: 16.0,
+    tracking: 2.0,
+    ..type_::BODY
+};
+const TASK_TITLE_FONT: TextStyle = TextStyle {
+    size: 18.0,
+    weight: 500.0,
+    line_height: 28.0,
+    tracking: -0.25,
+    ..type_::BODY
+};
+const COUNT_FONT: TextStyle = TextStyle {
+    size: 12.0,
+    weight: 400.0,
+    line_height: 16.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
+const ROW_TITLE_FONT: TextStyle = TextStyle {
+    size: 14.0,
+    weight: 500.0,
+    line_height: 20.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
+const ROW_DETAIL_FONT: TextStyle = TextStyle {
+    size: 12.0,
+    weight: 400.0,
+    line_height: 16.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
 
 /// beUI's split-flap demo: a departures board cycling three snapshots of the
 /// same four flights, its columns five tiles of time and eight of the rest.
@@ -338,6 +407,33 @@ fn flap_poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         moved |= board.tick(now, tx);
     }
     moved
+}
+
+/// One of the scroll demo's section rows (beUI's `bg-muted/60 rounded-2xl`
+/// sections).
+fn scroll_section(i: usize, t: &BeuiTheme) -> El {
+    el().key(format!("scroll-sec-{i}"))
+        .w_full()
+        .h(SCROLL_SECTION_H)
+        .radius(16.0)
+        .center()
+        .fill(t.control_track)
+        .child(
+            text(format!("Section {}", i + 1))
+                .font(type_::BODY)
+                .color(t.text_secondary),
+        )
+}
+
+/// One of the scroll demo's reveal cards (the reveal demo's tinted slides).
+fn scroll_reveal_card(key: &str, label: &str, t: &BeuiTheme) -> El {
+    el().key(key)
+        .w_full()
+        .h(SCROLL_REVEAL_H)
+        .radius(16.0)
+        .center()
+        .fill(t.accent.alpha(0.15))
+        .child(text(label).font(type_::BODY).color(t.accent))
 }
 
 /// beUI's example picture — "A lakeside cabin beneath mountains, reflected in
@@ -764,8 +860,7 @@ fn task_row(index: usize, id: &str, t: &BeuiTheme) -> El {
         .gap(12.0)
         .items_center()
         .child(
-            el()
-                .key(format!("task.disc.{id}"))
+            el().key(format!("task.disc.{id}"))
                 .size(40.0, 40.0)
                 .radius(20.0)
                 .fill(wash)
@@ -799,8 +894,7 @@ fn task_row(index: usize, id: &str, t: &BeuiTheme) -> El {
                 .color(t.text_secondary),
         )
         .child(
-            el()
-                .key(format!("task.ring.{id}"))
+            el().key(format!("task.ring.{id}"))
                 .size(14.0, 14.0)
                 .radius(7.0)
                 .border(1.5, t.separator),
@@ -812,8 +906,7 @@ fn task_row(index: usize, id: &str, t: &BeuiTheme) -> El {
 /// three sheets and Rocket's rising arrow.
 fn task_glyph(id: &str, color: Color) -> El {
     let bar = |k: &str, x: f32, y: f32, w: f32, h: f32| {
-        el()
-            .key(format!("task.glyph.{id}.{k}"))
+        el().key(format!("task.glyph.{id}.{k}"))
             .absolute(x, y)
             .size(w, h)
             .radius(h / 2.0)
@@ -824,8 +917,7 @@ fn task_glyph(id: &str, color: Color) -> El {
             .key(format!("task.glyph.{id}"))
             .size(14.0, 14.0)
             .child(
-                el()
-                    .key(format!("task.glyph.{id}.page"))
+                el().key(format!("task.glyph.{id}.page"))
                     .absolute(2.0, 1.0)
                     .size(10.0, 12.0)
                     .radius(2.0)
@@ -837,16 +929,14 @@ fn task_glyph(id: &str, color: Color) -> El {
             .key(format!("task.glyph.{id}"))
             .size(14.0, 14.0)
             .child(
-                el()
-                    .key(format!("task.glyph.{id}.pal"))
+                el().key(format!("task.glyph.{id}.pal"))
                     .absolute(1.5, 1.5)
                     .size(11.0, 11.0)
                     .radius(5.5)
                     .border(1.4, color),
             )
             .child(
-                el()
-                    .key(format!("task.glyph.{id}.hole"))
+                el().key(format!("task.glyph.{id}.hole"))
                     .absolute(5.8, 5.8)
                     .size(2.4, 2.4)
                     .radius(1.2)
@@ -862,8 +952,7 @@ fn task_glyph(id: &str, color: Color) -> El {
             .key(format!("task.glyph.{id}"))
             .size(14.0, 14.0)
             .child(
-                el()
-                    .key(format!("task.glyph.{id}.arm-l"))
+                el().key(format!("task.glyph.{id}.arm-l"))
                     .absolute(3.2, 4.0)
                     .size(5.0, 1.6)
                     .radius(0.8)
@@ -871,8 +960,7 @@ fn task_glyph(id: &str, color: Color) -> El {
                     .rotate(-std::f32::consts::FRAC_PI_4),
             )
             .child(
-                el()
-                    .key(format!("task.glyph.{id}.arm-r"))
+                el().key(format!("task.glyph.{id}.arm-r"))
                     .absolute(5.8, 4.0)
                     .size(5.0, 1.6)
                     .radius(0.8)
@@ -1622,7 +1710,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             Button::new().variant(ButtonVariant::Secondary),
             |s: &mut State| {
                 let id = s.toasts.loading("Deploying warp core…");
-                s.toasts.set_description(&id, "This one settles on its own.");
+                s.toasts
+                    .set_description(&id, "This one settles on its own.");
                 s.toast_load = Some(id);
                 s.toast_since = None;
             },
@@ -1898,6 +1987,111 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .color(t.text_secondary),
         );
 
+    // beUI's scroll-animation usage example: the smooth-scroll box (beUI's
+    // root={false} preview — the sections and the scroll-top button, trimmed
+    // to fifteen sections so the two reveal cards split the fold) with the
+    // kit's other pieces mounted against the same store: the reading bar
+    // over the box top, the parallax pill drifting through its transit, and
+    // the scroll-to buttons — one gliding to the top, one centring the tail
+    // reveal.
+    let scroll_content = col()
+        .key("scroll-content")
+        .w_full()
+        .child(scroll_section(0, &t))
+        .child(scroll_section(1, &t))
+        .child(scroll_reveal(
+            &s.reveal_head,
+            ScrollReveal::new().key("scroll-head").root("scroll-box"),
+            scroll_reveal_card("scroll-head-card", "Revealed in view", &t),
+        ))
+        .children((2..7).map(|i| scroll_section(i, &t)))
+        .child(
+            row()
+                .key("scroll-stage")
+                .w_full()
+                .h(SCROLL_STAGE_H)
+                .child(
+                    el().key("scroll-stage-back")
+                        .absolute(0.0, 0.0)
+                        .w_full()
+                        .h(SCROLL_STAGE_H)
+                        .radius(16.0)
+                        .fill(t.control_track.alpha(0.4)),
+                )
+                .child(
+                    parallax(
+                        &s.scroll,
+                        Parallax::new().key("scroll-drift").speed(0.5),
+                        el().key("scroll-drift-pill")
+                            .size(120.0, 36.0)
+                            .radius(18.0)
+                            .center()
+                            .fill(t.accent)
+                            .child(text("Parallax").font(type_::BODY).color(t.on_accent)),
+                    )
+                    .absolute(132.0, 12.0),
+                ),
+        )
+        .children((7..13).map(|i| scroll_section(i, &t)))
+        .child(scroll_reveal(
+            &s.reveal_tail,
+            ScrollReveal::new().key("scroll-reveals").root("scroll-box"),
+            scroll_reveal_card("scroll-tail-card", "Revealed on scroll", &t),
+        ))
+        .children((13..15).map(|i| scroll_section(i, &t)));
+
+    let scroll_demo = col()
+        .key("scroll-demo")
+        .gap(12.0)
+        .w(SCROLL_BOX_W)
+        .child(
+            text("Scroll the box")
+                .key("scroll-prompt")
+                .font(type_::BODY)
+                .color(t.text_secondary),
+        )
+        .child(
+            col()
+                .key("scroll-box-wrap")
+                .w(SCROLL_BOX_W)
+                .h(SCROLL_BOX_H)
+                .child(scroll_area(
+                    &s.scroll,
+                    ScrollArea::new()
+                        .key("scroll-box")
+                        .width(SCROLL_BOX_W)
+                        .height(SCROLL_BOX_H),
+                    scroll_content,
+                ))
+                .child(
+                    scroll_progress_bar(&s.scroll, ScrollProgress::new().key("scroll-bar"), &t)
+                        .absolute(0.0, 0.0),
+                ),
+        )
+        .child(
+            row()
+                .key("scroll-actions")
+                .gap(8.0)
+                .child(scroll_to::<State>(
+                    &s.scroll,
+                    ScrollTo::new()
+                        .key("scroll-top")
+                        .target(ScrollTarget::Px(0.0))
+                        .variant(ButtonVariant::Secondary),
+                    "Back to top",
+                    &t,
+                ))
+                .child(scroll_to::<State>(
+                    &s.scroll,
+                    ScrollTo::new()
+                        .key("scroll-jump")
+                        .target(ScrollTarget::Key("scroll-reveals".into()))
+                        .variant(ButtonVariant::Secondary),
+                    "Reveals",
+                    &t,
+                )),
+        );
+
     col().w_full().h_full().fill(t.bg).child(
         col()
             .w_full()
@@ -1942,7 +2136,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(toasts)
             .child(tasks_section)
             .child(range_demo)
-            .child(arc_demo),
+            .child(arc_demo)
+            .child(scroll_demo),
     )
 }
 
@@ -2018,7 +2213,8 @@ fn main() {
                 // layers tucked behind it. Infinite durations pin the
                 // seeds — the snapshot clock would otherwise retire them
                 // at the 4 s default.
-                s.toasts.push(Toast::new("Manifest updated").duration(f64::INFINITY));
+                s.toasts
+                    .push(Toast::new("Manifest updated").duration(f64::INFINITY));
                 s.toasts.push(
                     Toast::new("Gate 7 is crowded")
                         .status(ToastStatus::Warning)
@@ -2033,7 +2229,8 @@ fn main() {
             ("toast-open", |s: &mut State| {
                 // beUI's focus path: opened by hand, the stack fans out
                 // into rows — three here, the stack's maxVisible.
-                s.toasts.push(Toast::new("Manifest updated").duration(f64::INFINITY));
+                s.toasts
+                    .push(Toast::new("Manifest updated").duration(f64::INFINITY));
                 s.toasts.push(
                     Toast::new("Draft sent to Fleet")
                         .description("Sent 09:41 from Gate 7.")
@@ -2070,6 +2267,14 @@ fn main() {
                 // store's lanes, and a fresh mount lands at its value at
                 // once.
                 s.arc_value = "sunset".to_string();
+            }),
+            ("scroll-end", |s: &mut State| {
+                // The kit parked at the box's end: the mount park glides the
+                // box there before the first draw (the tilt pose's snapshot
+                // knob), the tail reveal is parked shown and the bar fills.
+                s.scroll.park_at(SCROLL_MAX);
+                s.reveal_head.park(true);
+                s.reveal_tail.park(true);
             }),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
