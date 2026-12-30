@@ -69,6 +69,17 @@ pub const SPRING_MOUSE: Spring = Spring::new(0.2433, 0.0328);
 /// 1/ζ − 1 ≈ −0.2517, resolved by the undamped period like `SPRING_LAYOUT`.
 pub const SPRING_GLIDE: Spring = Spring::new(0.1679, -0.2517);
 
+/// beUI's soft scroll follow (scroll-progress.tsx's `PROGRESS_SPRING` and
+/// parallax.tsx's `PARALLAX_SPRING` — the same constant twice: stiffness 120 /
+/// damping 30 / mass 0.6, "looser than the UI springs in lib/ease.ts on
+/// purpose" so a scroll-driven indicator or drift trails the wheel smoothly
+/// instead of snapping) resolved to Rune's perceptual spring: ω = √(k/m) =
+/// √200 ≈ 14.1421 rad/s, ζ = c / 2√(km) = 30 / (2√72) ≈ 1.7678 (overdamped —
+/// heavier than `SPRING_GLIDE`, the deliberate slow-lag read), duration
+/// 2π/ω ≈ 0.4443 s, bounce 1/ζ − 1 ≈ −0.4343, resolved by the undamped
+/// period like `SPRING_LAYOUT`.
+pub const SPRING_SCROLL: Spring = Spring::new(0.4443, -0.4344);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +97,7 @@ mod tests {
             ("SPRING_PRESS", SPRING_PRESS),
             ("SPRING_MOUSE", SPRING_MOUSE),
             ("SPRING_GLIDE", SPRING_GLIDE),
+            ("SPRING_SCROLL", SPRING_SCROLL),
         ] {
             assert!(s.duration > 0.0, "{name} duration must be positive");
             assert!(
