@@ -111,6 +111,6 @@ unlocks the next whole group:
 - Every component ships with a `Runtime`-based test (press it, assert the state
   and the animation travel), mirroring `examples/hello`.
 - Design tokens: any hex value in `theme.rs` must eventually be matched
-  pixel-exact against beui.dev; until then treat the palette as provisional.
+  pixel-exact against beUI.dev; until then treat the palette as provisional.
 - After each Rune `dev` bump: `cargo build`, `cargo test -p beui`, re-snapshot
   all gallery scenes, and fix diffs before porting anything new.
