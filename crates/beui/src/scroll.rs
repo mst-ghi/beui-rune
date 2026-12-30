@@ -892,3 +892,678 @@ pub fn scroll_to<S: 'static>(state: &ScrollState, cfg: ScrollTo, label: &str, t:
             }
         })
 }
+
+// ── the reveal wrapper ──────────────────────────────────────────────────────
+
+/// How much of the element must be visible to trigger the reveal (beUI's
+/// `amount: "some" | "all" | number`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RevealAmount {
+    /// Any part entering the viewport triggers (Motion's `"some"`).
+    Some,
+    /// The whole element must be visible (Motion's `"all"`).
+    All,
+    /// The visible fraction that triggers (beUI's number form).
+    Ratio(f32),
+}
+
+impl Default for RevealAmount {
+    fn default() -> Self {
+        RevealAmount::Ratio(REVEAL_AMOUNT)
+    }
+}
+
+impl RevealAmount {
+    /// The observer threshold the amount resolves to.
+    fn threshold(self) -> f32 {
+        match self {
+            RevealAmount::Some => 0.0,
+            RevealAmount::All => 1.0,
+            RevealAmount::Ratio(r) => r.clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// The reveal's in-view bookkeeping shared with the intersection handler:
+/// the current read and whether a `once` reveal has latched.
+#[derive(Debug, Default)]
+struct RevealShared {
+    /// The element's current in-view read (beUI's `inView`).
+    in_view: bool,
+    /// Whether a `once` reveal has fired (beUI's `once` latch).
+    revealed: bool,
+    /// The state the lanes were last published against, so a publish only
+    /// happens on a flip.
+    published: bool,
+}
+
+/// The reveal's motion lanes, owned by the caller and shared with the
+/// intersection handler: the rise, the fade and the blur — three lives that
+/// outlive a single build (the marquee's `MarqueeState` shape). Own one in
+/// your state per reveal and hand it to every [`scroll_reveal`] call.
+#[derive(Clone)]
+pub struct ScrollRevealState {
+    /// The rise offset ([`El::live_offset`]).
+    offset: Live<[f32; 2]>,
+    /// The fade ([`El::live_opacity`]) — the nested element's lane, never the
+    /// observed wrapper's (an opacity-0 element reports non-intersecting).
+    opacity: Live<f32>,
+    /// The blur sigma in pt (beUI's px `filter: blur()`, clamped to Rune's
+    /// 4 pt Gaussian ceiling) — [`El::live_blur`].
+    blur: Live<f32>,
+    shared: Arc<Mutex<RevealShared>>,
+}
+
+impl Default for ScrollRevealState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ScrollRevealState {
+    /// Parks the reveal's in-view state for its next mount (the tilt pose's
+    /// snapshot knob): the first build reads the parked state and publishes
+    /// its lane targets, so a fresh mount lands shown — or hidden — at once,
+    /// and a `once` reveal stays latched. The element's own observer owns
+    /// the state from there.
+    pub fn park(&self, shown: bool) {
+        let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        shared.in_view = shown;
+        shared.revealed = shown;
+        shared.published = shown;
+    }
+
+    /// Lanes at their hidden rest (the first build publishes beUI's full
+    /// hidden state before the first frame binds).
+    pub fn new() -> ScrollRevealState {
+        ScrollRevealState {
+            offset: Live::new([0.0, 0.0]),
+            opacity: Live::new(1.0),
+            blur: Live::new(0.0),
+            shared: Arc::new(Mutex::new(RevealShared::default())),
+        }
+    }
+}
+
+/// The reveal wrapper's knobs (beUI's `ScrollRevealProps`).
+#[derive(Clone, Debug)]
+pub struct ScrollReveal {
+    /// The element key prefix.
+    key: String,
+    /// Slide distance in pt before the reveal (beUI's `y`, default 16).
+    y: f32,
+    /// Enter blur in px (beUI's `blur`, default 8; clamped to Rune's 4 pt
+    /// Gaussian ceiling — the text-reveal port's clamp).
+    blur: f32,
+    /// Reveal duration in seconds (beUI's `duration`, default 0.6).
+    duration: f32,
+    /// Reveal only once (the default) or every time it enters view (beUI's
+    /// `once`).
+    once: bool,
+    /// The visible portion that triggers (beUI's `amount`, default 0.3).
+    amount: RevealAmount,
+    /// Scroll root for contained scroll areas (beUI's `root` — the feeding
+    /// area's key); the window viewport when `None`.
+    root: Option<String>,
+    /// beUI's `useReducedMotion` branch. Wire the system flag from your
+    /// shell: the hidden rest states the resting offset and blur (beUI's
+    /// `{ opacity: 0, y: 0, filter: "blur(0px)" }`), the flip lands at once.
+    reduce_motion: bool,
+}
+
+impl Default for ScrollReveal {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ScrollReveal {
+    /// beUI's defaults: 16 pt / 8 px / 0.6 s, once, at 30 %.
+    pub fn new() -> ScrollReveal {
+        ScrollReveal {
+            key: "scroll-reveal".to_string(),
+            y: REVEAL_Y,
+            blur: REVEAL_BLUR,
+            duration: REVEAL_DURATION,
+            once: true,
+            amount: RevealAmount::default(),
+            root: None,
+            reduce_motion: false,
+        }
+    }
+
+    /// Sets the element key prefix.
+    pub fn key(mut self, key: impl Into<String>) -> ScrollReveal {
+        self.key = key.into();
+        self
+    }
+
+    /// Sets the slide distance in pt (beUI's `y`).
+    pub fn y(mut self, pts: f32) -> ScrollReveal {
+        self.y = pts;
+        self
+    }
+
+    /// Sets the enter blur in px (beUI's `blur`).
+    pub fn blur(mut self, px: f32) -> ScrollReveal {
+        self.blur = px;
+        self
+    }
+
+    /// Sets the reveal duration in seconds (beUI's `duration`).
+    pub fn duration(mut self, seconds: f32) -> ScrollReveal {
+        self.duration = seconds;
+        self
+    }
+
+    /// Toggles re-revealing on every entry (beUI's `once`).
+    pub fn once(mut self, yes: bool) -> ScrollReveal {
+        self.once = yes;
+        self
+    }
+
+    /// Sets the visible portion that triggers (beUI's `amount`).
+    pub fn amount(mut self, amount: RevealAmount) -> ScrollReveal {
+        self.amount = amount;
+        self
+    }
+
+    /// Names the scroll root for contained areas (beUI's `root`).
+    pub fn root(mut self, key: impl Into<String>) -> ScrollReveal {
+        self.root = Some(key.into());
+        self
+    }
+
+    /// beUI's `useReducedMotion` branch. Wire the system flag from your
+    /// shell.
+    pub fn reduce_motion(mut self, yes: bool) -> ScrollReveal {
+        self.reduce_motion = yes;
+        self
+    }
+}
+
+/// Publishes the lane targets for a reveal state (beUI's `hidden` / `shown`
+/// pair): shown rides the rest, hidden carries the rise and the blur — at
+/// zero both under reduced motion, beUI's stated resting offset. The fade is
+/// the nested element's lane (see the builder for why it can't live beside
+/// the observer).
+fn publish_reveal(state: &ScrollRevealState, shown: bool, cfg: &ScrollReveal) {
+    if shown {
+        state.opacity.set(1.0);
+        state.offset.set([0.0, 0.0]);
+        state.blur.set(0.0);
+    } else if cfg.reduce_motion {
+        state.opacity.set(0.0);
+        state.offset.set([0.0, 0.0]);
+        state.blur.set(0.0);
+    } else {
+        state.opacity.set(0.0);
+        state.offset.set([0.0, cfg.y]);
+        state.blur.set(cfg.blur);
+    }
+}
+
+/// The reveal's ease-out tween (beUI's `transition: { duration, ease:
+/// EASE_OUT }` — one curve for the rise, the fade and the blur, all three
+/// flipping together).
+fn reveal_curve(duration: f32) -> Curve {
+    Curve::tween(duration, Easing::EASE_OUT)
+}
+
+/// Wraps a child in a beUI scroll reveal: the wrapper observes itself with a
+/// native `IntersectionObserver` (Rune's [`El::on_intersection`] — the
+/// `useInView` analog), and the in-view flip re-targets the rise, fade and
+/// blur lanes on beUI's ease-out tween. The child stays mounted the whole
+/// time (beUI's `animate`, not an unmount), and a `once` reveal latches in
+/// the store so scrolling away never re-hides it.
+///
+/// ```rust,ignore
+/// beui::scroll_reveal(&s.reveal, beui::ScrollReveal::new().root("feed"), card())
+/// ```
+pub fn scroll_reveal(state: &ScrollRevealState, cfg: ScrollReveal, child: El) -> El {
+    let cell = state.shared.clone();
+
+    // The build-time read: a rebuild re-publishes the current state so an
+    // unrelated rebuild never resets a revealed element (the lanes take
+    // their targets fresh, idempotent for settled ones).
+    let shown = {
+        let mut shared = cell.lock().unwrap_or_else(PoisonError::into_inner);
+        let shown = if cfg.once {
+            shared.revealed
+        } else {
+            shared.in_view
+        };
+        shared.published = shown;
+        shown
+    };
+    publish_reveal(state, shown, &cfg);
+
+    let mut spec = IntersectionSpec::new().threshold(cfg.amount.threshold());
+    if let Some(root) = &cfg.root {
+        spec = spec.root(root.clone());
+    }
+
+    // The flip: a threshold crossing re-publishes the lanes (live-only — the
+    // reveal never rebuilds, React's `animate` flip as three retargets). The
+    // fade rides a nested element, not the observed wrapper: an element at
+    // effective opacity 0 reports non-intersecting, so a wrapper carrying its
+    // own fade could never see itself enter (the observer would gate on the
+    // very state the reveal is supposed to change). The wrapper stays opaque
+    // — the geometry is what the observer reads, beUI's `useInView` — and the
+    // child carries the fade, the text-reveal port's blur-lane split.
+    let key = cfg.key.clone();
+    let flip_cell = cell;
+    let flip_state = state.clone();
+    let flip_cfg = cfg.clone();
+    let once = cfg.once;
+    let curve = reveal_curve(cfg.duration);
+    let fade_key = format!("{key}.fade");
+    let inner = if cfg.reduce_motion {
+        el().key(fade_key)
+            .w_full()
+            .live_opacity(&state.opacity)
+            .child(child)
+    } else {
+        el().key(fade_key)
+            .w_full()
+            .live_opacity(state.opacity.smooth_with(curve))
+            .child(child)
+    };
+    let wrap = el().key(key).w_full().child(inner);
+    if cfg.reduce_motion {
+        wrap.live_offset(&state.offset).live_blur(&state.blur)
+    } else {
+        wrap.live_offset(state.offset.smooth_with(curve))
+            .live_blur(state.blur.smooth_with(curve))
+    }
+    .on_intersection_any(spec, move |entry, tx: &mut Tx| {
+        let mut shared = flip_cell.lock().unwrap_or_else(PoisonError::into_inner);
+        let shown = if once {
+            if entry.is_intersecting {
+                shared.revealed = true;
+            }
+            shared.revealed
+        } else {
+            shared.in_view = entry.is_intersecting;
+            shared.in_view
+        };
+        if shown != shared.published {
+            shared.published = shown;
+            drop(shared);
+            publish_reveal(&flip_state, shown, &flip_cfg);
+        }
+        tx.live_only();
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Color, Cx, Env, Runtime, Spring as TestSpring, TxHandler, col, row};
+
+    use super::*;
+    use crate::theme::theme;
+
+    const BOX_W: f32 = 300.0;
+    const BOX_H: f32 = 220.0;
+    const SECTION_H: f32 = 80.0;
+    const STAGE_H: f32 = 60.0;
+    /// Content total: 11 sections, the stage and the three reveal rows.
+    const CONTENT_H: f32 = 14.0 * SECTION_H + STAGE_H;
+    /// The glide targets the tests drive (both keep the stage in view).
+    const SCROLL_ONE: f32 = 100.0;
+    const SCROLL_TWO: f32 = 200.0;
+
+    #[derive(Default)]
+    struct S {
+        scroll: ScrollState,
+        reveal_once: ScrollRevealState,
+        reveal_every: ScrollRevealState,
+        reveal_reduce: ScrollRevealState,
+    }
+
+    fn section(i: usize) -> El {
+        el().key(format!("sec-{i}"))
+            .w_full()
+            .h(SECTION_H)
+            .fill(Color::srgb_u8(0x8a, 0x8a, 0x92))
+            .child(text(format!("Section {i}")))
+    }
+
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        let t = theme(false);
+        let accent = t.accent;
+
+        // The test drivers: raw buttons that push glide requests at the box,
+        // the way a caller's own handlers would.
+        fn driver(key: &str, y: f32) -> El {
+            el().key(key)
+                .size(64.0, 28.0)
+                .radius(14.0)
+                .fill(Color::srgb_u8(0xd4, 0xd4, 0xd8))
+                .child(text(key.to_string()))
+                .on_press(TxHandler::any(move |tx: &mut Tx| {
+                    tx.scroll_to_with("box", 0.0, y, TestSpring::new(0.4, 0.0));
+                }))
+        }
+
+        // The drift stage: two banners stacked at the same content spot —
+        // the static one measures pure layout, the wrapped one carries the
+        // drift, and the rect difference reads the drift off.
+        let banner = |key: &str| el().key(key).size(280.0, STAGE_H).radius(8.0).fill(accent);
+        let stage = row()
+            .key("drift-stage")
+            .w_full()
+            .h(STAGE_H)
+            .child(
+                parallax(
+                    &s.scroll,
+                    Parallax::new().key("drift").speed(0.5),
+                    banner("drift-banner"),
+                )
+                .absolute(0.0, 0.0),
+            )
+            .child(banner("static-banner").absolute(0.0, 0.0));
+
+        // The reveals sit below the fold, so the first frame never reports
+        // them in view.
+        let reveals = col()
+            .key("reveals")
+            .w_full()
+            .child(scroll_reveal(
+                &s.reveal_once,
+                ScrollReveal::new().key("reveal-once").root("box"),
+                el().key("reveal-once-card")
+                    .w_full()
+                    .h(SECTION_H)
+                    .fill(Color::srgb_u8(0x60, 0x60, 0x68)),
+            ))
+            .child(scroll_reveal(
+                &s.reveal_every,
+                ScrollReveal::new()
+                    .key("reveal-every")
+                    .once(false)
+                    .root("box"),
+                el().key("reveal-every-card")
+                    .w_full()
+                    .h(SECTION_H)
+                    .fill(Color::srgb_u8(0x50, 0x50, 0x58)),
+            ))
+            .child(scroll_reveal(
+                &s.reveal_reduce,
+                ScrollReveal::new()
+                    .key("reveal-reduce")
+                    .root("box")
+                    .reduce_motion(true),
+                el().key("reveal-reduce-card")
+                    .w_full()
+                    .h(SECTION_H)
+                    .fill(Color::srgb_u8(0x40, 0x40, 0x48)),
+            ));
+
+        let content = col()
+            .key("content")
+            .w_full()
+            .children((0..3).map(section))
+            .child(stage)
+            .children((3..11).map(section))
+            .child(reveals);
+
+        col()
+            .w_full()
+            .h_full()
+            .fill(t.bg)
+            .items_center()
+            .pt(10.0)
+            .gap(8.0)
+            .child(
+                row()
+                    .key("drivers")
+                    .gap(8.0)
+                    .child(driver("jump-bottom", CONTENT_H - BOX_H))
+                    .child(driver("jump-mid", SCROLL_ONE))
+                    .child(driver("jump-two", SCROLL_TWO))
+                    .child(scroll_to::<S>(
+                        &s.scroll,
+                        ScrollTo::new().key("top-btn").target(ScrollTarget::Px(0.0)),
+                        "Top",
+                        &t,
+                    )),
+            )
+            .child(
+                col()
+                    .key("box-wrap")
+                    .w(BOX_W)
+                    .h(BOX_H)
+                    .child(scroll_area(
+                        &s.scroll,
+                        ScrollArea::new().key("box").width(BOX_W).height(BOX_H),
+                        content,
+                    ))
+                    .child(
+                        scroll_progress_bar(&s.scroll, ScrollProgress::new().key("bar"), &t)
+                            .absolute(0.0, 0.0),
+                    ),
+            )
+    }
+
+    fn env() -> Env {
+        Env {
+            system_dark: false,
+            scale: 2.0,
+        }
+    }
+
+    fn info(rt: &Runtime<S>, key: &str) -> rune::ElementInfo {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("{key} is not mounted"))
+    }
+
+    fn rect(rt: &Runtime<S>, key: &str) -> [f32; 4] {
+        info(rt, key).rect
+    }
+
+    fn press(rt: &mut Runtime<S>, key: &str) {
+        let b = rect(rt, key);
+        rt.pointer_down(b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
+        rt.pointer_up(b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
+        rt.frame(1.0 / 60.0);
+    }
+
+    fn settle(rt: &mut Runtime<S>) {
+        for _ in 0..240 {
+            rt.frame(1.0 / 60.0);
+            if !rt.animating {
+                break;
+            }
+        }
+    }
+
+    fn jump(rt: &mut Runtime<S>, key: &str) {
+        press(rt, key);
+        settle(rt);
+    }
+
+    fn shared_cell(state: &ScrollState) -> std::sync::MutexGuard<'_, ScrollShared> {
+        state.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    #[test]
+    fn the_area_feeds_the_lanes_and_the_bar_rides_the_progress() {
+        let mut rt = Runtime::new(S::default(), view, (360.0, 480.0), env());
+        rt.frame(0.0);
+
+        // At rest the lanes read the mount report: offset 0, progress 0, the
+        // bar collapsed.
+        assert!((rt.state.scroll.progress.get()).abs() < 0.001, "progress 0");
+        assert!((rt.state.scroll.offset.get()).abs() < 0.001, "offset 0");
+        let bar = rect(&rt, "bar");
+        assert!(
+            bar[2] < 1.0,
+            "the bar presents no width at progress 0: {}",
+            bar[2]
+        );
+
+        // A glide: the velocity lane moves mid-flight, and the end state is
+        // progress 1 with the bar full-width.
+        press(&mut rt, "jump-bottom");
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+        settle(&mut rt);
+
+        let cell = shared_cell(&rt.state.scroll);
+        let (offset, max) = (cell.pos.offset[1], cell.pos.max[1]);
+        assert!(
+            (offset - (CONTENT_H - BOX_H)).abs() < 1.0,
+            "the offset lands clamped at the content end: {offset} ≈ {}",
+            CONTENT_H - BOX_H
+        );
+        assert!(
+            (max - (CONTENT_H - BOX_H)).abs() < 1.0,
+            "the max is the scrollable range: {max}"
+        );
+        drop(cell);
+        assert!(
+            (rt.state.scroll.progress.get() - 1.0).abs() < 0.01,
+            "progress 1 at the end: {}",
+            rt.state.scroll.progress.get()
+        );
+        let bar = rect(&rt, "bar");
+        assert!(
+            (bar[2] - BOX_W).abs() < 2.0,
+            "the bar spans the box at progress 1: {} ≈ {BOX_W}",
+            bar[2]
+        );
+
+        // And back to the top through the port's own scroll-to button.
+        jump(&mut rt, "top-btn");
+        assert!(
+            (rt.state.scroll.progress.get()).abs() < 0.01,
+            "the button glided back to progress 0: {}",
+            rt.state.scroll.progress.get()
+        );
+    }
+
+    #[test]
+    fn the_parallax_child_drifts_with_its_transit() {
+        let mut rt = Runtime::new(S::default(), view, (360.0, 480.0), env());
+        rt.frame(0.0);
+
+        // The drift reads off the static banner's rect: same content spot,
+        // same transit, the difference is the drift.
+        let p_at = |rt: &Runtime<S>| {
+            let static_y = rect(rt, "static-banner")[1];
+            let box_y = rect(rt, "box")[1];
+            (((box_y + BOX_H) - static_y) / (BOX_H + STAGE_H)).clamp(0.0, 1.0)
+        };
+
+        jump(&mut rt, "jump-mid");
+        let p1 = p_at(&rt);
+        let d1 = rect(&rt, "drift-banner")[1] - rect(&rt, "static-banner")[1];
+        let want1 = 0.5 * PARALLAX_TRAVEL * (1.0 - 2.0 * p1);
+        assert!((d1 - want1).abs() < 1.0, "drift at p={p1}: {d1} ≈ {want1}");
+
+        // A deeper scroll moves the transit, so the drift follows.
+        jump(&mut rt, "jump-two");
+        let p2 = p_at(&rt);
+        let d2 = rect(&rt, "drift-banner")[1] - rect(&rt, "static-banner")[1];
+        let want2 = 0.5 * PARALLAX_TRAVEL * (1.0 - 2.0 * p2);
+        assert!((d2 - want2).abs() < 1.0, "drift at p={p2}: {d2} ≈ {want2}");
+        assert!(
+            (p2 - p1).abs() > 0.05 && (d2 - d1).abs() > 5.0,
+            "the drift actually moved with the scroll: p {p1} → {p2}, d {d1} → {d2}"
+        );
+    }
+
+    #[test]
+    fn the_once_reveal_hides_below_the_fold_and_latches() {
+        let mut rt = Runtime::new(S::default(), view, (360.0, 480.0), env());
+        rt.frame(0.0);
+
+        // Hidden below the fold: transparent, risen by beUI's 16 pt (the
+        // fade rides the nested layer, the rise the lane).
+        let hidden = info(&rt, "reveal-once-card");
+        assert!(
+            hidden.opacity < 0.01,
+            "hidden at opacity 0: {}",
+            hidden.opacity
+        );
+        let rise = rt.state.reveal_once.offset.get();
+        assert!(
+            (rise[1] - REVEAL_Y).abs() < 0.01,
+            "the hidden rest carries the 16 pt rise: {:?}",
+            rise
+        );
+
+        // Scrolled into view it reveals on the ease-out tween.
+        jump(&mut rt, "jump-bottom");
+        let shown = info(&rt, "reveal-once-card");
+        assert!(
+            (shown.opacity - 1.0).abs() < 0.01,
+            "revealed at opacity 1: {}",
+            shown.opacity
+        );
+        let rise = rt.state.reveal_once.offset.get();
+        assert!(
+            rise[1].abs() < 0.01,
+            "the rise folded back to the rest: {:?}",
+            rise
+        );
+
+        // Scrolled away, the once latch holds it shown.
+        jump(&mut rt, "jump-mid");
+        assert!(
+            (info(&rt, "reveal-once-card").opacity - 1.0).abs() < 0.01,
+            "the once latch holds past the exit"
+        );
+    }
+
+    #[test]
+    fn the_every_reveal_hides_again_when_it_leaves() {
+        let mut rt = Runtime::new(S::default(), view, (360.0, 480.0), env());
+        rt.frame(0.0);
+        assert!(
+            info(&rt, "reveal-every-card").opacity < 0.01,
+            "hidden at mount"
+        );
+
+        jump(&mut rt, "jump-bottom");
+        assert!(
+            (info(&rt, "reveal-every-card").opacity - 1.0).abs() < 0.01,
+            "revealed in view"
+        );
+
+        // Without the latch the exit re-hides it (React's animate flip).
+        jump(&mut rt, "jump-mid");
+        assert!(
+            info(&rt, "reveal-every-card").opacity < 0.01,
+            "hidden again past the exit"
+        );
+    }
+
+    #[test]
+    fn the_reduce_reveal_states_the_resting_offset_and_lands_at_once() {
+        let mut rt = Runtime::new(S::default(), view, (360.0, 480.0), env());
+        rt.frame(0.0);
+
+        // beUI's stated resting offset: transparent at the rest position —
+        // no rise while hidden.
+        let hidden = info(&rt, "reveal-reduce-card");
+        assert!(hidden.opacity < 0.01, "hidden at opacity 0");
+        let rise = rt.state.reveal_reduce.offset.get();
+        assert!(
+            rise[1].abs() < 0.01,
+            "no rise under reduced motion: {:?}",
+            rise
+        );
+
+        // The flip lands at once — no tween.
+        jump(&mut rt, "jump-bottom");
+        assert!(
+            (info(&rt, "reveal-reduce-card").opacity - 1.0).abs() < 0.01,
+            "revealed instantly"
+        );
+    }
+}
