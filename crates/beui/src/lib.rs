@@ -40,6 +40,7 @@ pub mod number;
 pub mod pagination;
 pub mod radio;
 pub mod range_slider;
+pub mod scroll;
 pub mod sortable;
 pub mod split_flap;
 pub mod switch;
@@ -80,6 +81,11 @@ pub use number::{DigitSwap, SwapDirection, Ticker, digit_swap, ticker};
 pub use pagination::{Pagination, pagination};
 pub use radio::{RadioGroup, radio_group};
 pub use range_slider::{RangeSlider, RangeSliderState, range_slider, snap_slider_value};
+pub use scroll::{
+    Parallax, ParallaxAxis, RevealAmount, ScrollArea, ScrollOrientation, ScrollProgress,
+    ScrollReveal, ScrollRevealState, ScrollState, ScrollTarget, ScrollTo, parallax, scroll_area,
+    scroll_progress_bar, scroll_reveal, scroll_to,
+};
 pub use sortable::{
     MoveDirection, SortableList, SortableMsg, SortableState, sortable_list, sortable_undo,
 };
@@ -92,5 +98,7 @@ pub use theme::{BeuiTheme, theme};
 pub use theme_toggle::{ThemeToggle, theme_toggle};
 pub use tilt::{TiltState, tilt_card};
 pub use timeline::{Timeline, TimelineEvent, timeline};
-pub use toast::{Toast, ToastAction, ToastPosition, ToastPress, ToastState, ToastStatus, ToastStack, toast_stack};
+pub use toast::{
+    Toast, ToastAction, ToastPosition, ToastPress, ToastStack, ToastState, ToastStatus, toast_stack,
+};
 pub use wave_reveal::{DEFAULT_COLORS, WaveRevealState, WaveType, wave_reveal};
