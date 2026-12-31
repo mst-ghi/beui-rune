@@ -17,6 +17,8 @@
 
 use std::rc::Rc;
 
+type OnNavigate<S> = Rc<dyn Fn(&mut S, usize) + 'static>;
+
 use rune::tok::type_;
 use rune::{Current, El, Spring, TextStyle, el, row, text};
 
@@ -112,7 +114,7 @@ pub fn breadcrumb<S: 'static>(
     on_navigate: impl Fn(&mut S, usize) + 'static,
     t: &BeuiTheme,
 ) -> El {
-    let on_navigate: Rc<dyn Fn(&mut S, usize)> = Rc::new(on_navigate);
+    let on_navigate: OnNavigate<S> = Rc::new(on_navigate);
     let mut trail = row()
         .key("breadcrumb")
         .role("navigation")
@@ -151,7 +153,7 @@ fn crumb<S: 'static>(
     i: usize,
     label: String,
     page: bool,
-    on_navigate: Rc<dyn Fn(&mut S, usize)>,
+    on_navigate: OnNavigate<S>,
     spring: Spring,
     t: &BeuiTheme,
 ) -> El {
@@ -358,9 +360,9 @@ mod tests {
         }
 
         let t = crate::theme::theme(false);
-        for i in 0..4 {
+        for (i, expected) in PATH.iter().enumerate() {
             let crumb = info(&rt, &format!("crumb-{i}"));
-            assert_eq!(crumb.label.as_deref(), Some(PATH[i]));
+            assert_eq!(crumb.label.as_deref(), Some(*expected));
             let label = info(&rt, &format!("crumb-label-{i}"));
             if i == 2 {
                 assert_ne!(crumb.role, "link", "the page is not a link");

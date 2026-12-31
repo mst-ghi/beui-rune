@@ -61,6 +61,7 @@ struct State {
     code: usize,
     reveal: u32,
     phrase: usize,
+    reduced_motion: bool,
     table_rows: Vec<Vec<String>>,
     table_sort: Option<SortState>,
     table_selected: Vec<String>,
@@ -158,6 +159,7 @@ impl Default for State {
             code: 0,
             reveal: 0,
             phrase: 0,
+            reduced_motion: false,
             table_rows: shipments(48),
             table_sort: None,
             table_selected: vec!["S-04".into()],
@@ -345,11 +347,21 @@ const LOGOS: [&str; 8] = [
     "Vercel", "Linear", "Stripe", "Figma", "GitHub", "Notion", "Loom", "Raycast",
 ];
 
+/// Syncs Rune's reduced-motion gate and the clock-driven component knobs from
+/// one flag, so the whole gallery can be snapped or run calmly.
+fn set_reduced_motion(s: &mut State, yes: bool) {
+    s.reduced_motion = yes;
+    s.strip.set_reduce_motion(yes);
+    for board in &mut s.departures {
+        board.set_reduce_motion(yes);
+    }
+}
+
 /// Points the twelve flap columns at the cycling snapshot's texts.
 fn set_departures(s: &mut State) {
-    for r in 0..4 {
-        for c in 0..3 {
-            s.departures[r * 3 + c].set(DEP_SNAPSHOTS[s.dep_board][r][c]);
+    for (r, row) in DEP_SNAPSHOTS[s.dep_board].iter().enumerate() {
+        for (c, value) in row.iter().enumerate() {
+            s.departures[r * 3 + c].set(*value);
         }
     }
 }
@@ -971,7 +983,8 @@ fn task_glyph(id: &str, color: Color) -> El {
     }
 }
 
-fn view(s: &State, _: &mut Cx<State>) -> El {
+fn view(s: &State, cx: &mut Cx<State>) -> El {
+    cx.reduced_motion(s.reduced_motion);
     let t = theme(s.dark);
     let title = text("beUI on Rune").font(type_::TITLE).color(t.text);
     let subtitle = text(if s.clicks == 0 {
@@ -983,40 +996,50 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 
     let actions = row()
         .gap(12.0)
-        .child(button(
-            "Primary",
-            Button::new(),
-            |s: &mut State| s.clicks += 1,
-            &t,
-        ))
-        .child(button(
-            "Fail",
-            Button::new().variant(ButtonVariant::Danger),
-            |s: &mut State| s.errors += 1,
-            &t,
-        ))
-        .child(button(
-            "Secondary",
-            Button::new().variant(ButtonVariant::Secondary),
-            |_: &mut State| {},
-            &t,
-        ))
-        .child(button(
-            "Ghost",
-            Button::new()
-                .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::Small),
-            |_: &mut State| {},
-            &t,
-        ))
-        .child(button(
-            "Danger",
-            Button::new()
-                .variant(ButtonVariant::Danger)
-                .size(ButtonSize::Large),
-            |_: &mut State| {},
-            &t,
-        ));
+        .child(
+            button("Primary", Button::new(), |s: &mut State| s.clicks += 1, &t)
+                .key("action-primary"),
+        )
+        .child(
+            button(
+                "Fail",
+                Button::new().variant(ButtonVariant::Danger),
+                |s: &mut State| s.errors += 1,
+                &t,
+            )
+            .key("action-fail"),
+        )
+        .child(
+            button(
+                "Secondary",
+                Button::new().variant(ButtonVariant::Secondary),
+                |_: &mut State| {},
+                &t,
+            )
+            .key("action-secondary"),
+        )
+        .child(
+            button(
+                "Ghost",
+                Button::new()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Small),
+                |_: &mut State| {},
+                &t,
+            )
+            .key("action-ghost"),
+        )
+        .child(
+            button(
+                "Danger",
+                Button::new()
+                    .variant(ButtonVariant::Danger)
+                    .size(ButtonSize::Large),
+                |_: &mut State| {},
+                &t,
+            )
+            .key("action-danger"),
+        );
 
     let controls = row()
         .gap(20.0)
@@ -1051,7 +1074,24 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 s.dark = !s.dark;
             },
             &t,
-        ));
+        ))
+        // Rune's reduced-motion gate, mirrored into the clock-driven stores
+        // so the gallery can be run or snapped calmly.
+        .child(
+            button(
+                if s.reduced_motion {
+                    "Motion restored"
+                } else {
+                    "Calmer motion"
+                },
+                Button::new()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Small),
+                |s: &mut State| set_reduced_motion(s, !s.reduced_motion),
+                &t,
+            )
+            .key("motion-toggle"),
+        );
 
     let email_ok = s.email.text.contains('@');
     let fields = col()
@@ -1078,6 +1118,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         .child(input(
             Input::new()
                 .placeholder("Invite code (locked)")
+                .label("Invite code (locked)")
                 .disabled(true)
                 .width(None),
             &s.locked,
@@ -1100,11 +1141,14 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             row()
                 .gap(8.0)
                 .center_y()
-                .child(badge(
-                    Badge::new("Beta").dot(true).variant(BadgeVariant::Neutral),
-                    &t,
-                ))
-                .child(badge(Badge::new(format!("{} errors", s.errors)), &t)),
+                .child(
+                    badge(
+                        Badge::new("Beta").dot(true).variant(BadgeVariant::Neutral),
+                        &t,
+                    )
+                    .key("badge-beta"),
+                )
+                .child(badge(Badge::new(format!("{} errors", s.errors)), &t).key("badge-errors")),
         );
 
     let crew = row()
@@ -1697,44 +1741,56 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     let toast_triggers = row()
         .gap(8.0)
         .center_y()
-        .child(button(
-            "Save changes",
-            Button::new(),
-            |s: &mut State| {
-                s.toasts.success("Changes saved");
-            },
-            &t,
-        ))
-        .child(button(
-            "Deploy core",
-            Button::new().variant(ButtonVariant::Secondary),
-            |s: &mut State| {
-                let id = s.toasts.loading("Deploying warp core…");
-                s.toasts
-                    .set_description(&id, "This one settles on its own.");
-                s.toast_load = Some(id);
-                s.toast_since = None;
-            },
-            &t,
-        ))
-        .child(button(
-            "Send draft",
-            Button::new().variant(ButtonVariant::Secondary),
-            |s: &mut State| {
-                s.toasts.push(
-                    Toast::new("Draft sent to Fleet")
-                        .description("Sent 09:41 from Gate 7 — press Undo to take it back.")
-                        .action(ToastAction::new("Undo")),
-                );
-            },
-            &t,
-        ))
-        .child(button(
-            "Dismiss all",
-            Button::new().variant(ButtonVariant::Ghost),
-            |s: &mut State| s.toasts.clear(),
-            &t,
-        ));
+        .child(
+            button(
+                "Save changes",
+                Button::new(),
+                |s: &mut State| {
+                    s.toasts.success("Changes saved");
+                },
+                &t,
+            )
+            .key("toast-save"),
+        )
+        .child(
+            button(
+                "Deploy core",
+                Button::new().variant(ButtonVariant::Secondary),
+                |s: &mut State| {
+                    let id = s.toasts.loading("Deploying warp core…");
+                    s.toasts
+                        .set_description(&id, "This one settles on its own.");
+                    s.toast_load = Some(id);
+                    s.toast_since = None;
+                },
+                &t,
+            )
+            .key("toast-deploy"),
+        )
+        .child(
+            button(
+                "Send draft",
+                Button::new().variant(ButtonVariant::Secondary),
+                |s: &mut State| {
+                    s.toasts.push(
+                        Toast::new("Draft sent to Fleet")
+                            .description("Sent 09:41 from Gate 7 — press Undo to take it back.")
+                            .action(ToastAction::new("Undo")),
+                    );
+                },
+                &t,
+            )
+            .key("toast-draft"),
+        )
+        .child(
+            button(
+                "Dismiss all",
+                Button::new().variant(ButtonVariant::Ghost),
+                |s: &mut State| s.toasts.clear(),
+                &t,
+            )
+            .key("toast-clear"),
+        );
     let toasts = col()
         .gap(16.0)
         .items_center()
@@ -1818,21 +1874,24 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     let loaders = row()
         .gap(16.0)
         .center_y()
-        .child(loader(Loader::new(), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Dots), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Bars), &t))
-        .child(loader(
-            Loader::new().variant(LoaderVariant::DotMatrix).size(28.0),
-            &t,
-        ))
-        .child(loader(Loader::new().variant(LoaderVariant::Comet), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Helix), &t))
-        .child(loader(Loader::new().variant(LoaderVariant::Newton), &t))
-        .child(loader(
-            Loader::new().variant(LoaderVariant::Dither).size(24.0),
-            &t,
-        ))
-        .child(loader(Loader::new().color(t.accent).size(40.0), &t));
+        .child(loader(Loader::new(), &t).key("loader-spinner"))
+        .child(loader(Loader::new().variant(LoaderVariant::Dots), &t).key("loader-dots"))
+        .child(loader(Loader::new().variant(LoaderVariant::Bars), &t).key("loader-bars"))
+        .child(
+            loader(
+                Loader::new().variant(LoaderVariant::DotMatrix).size(28.0),
+                &t,
+            )
+            .key("loader-matrix"),
+        )
+        .child(loader(Loader::new().variant(LoaderVariant::Comet), &t).key("loader-comet"))
+        .child(loader(Loader::new().variant(LoaderVariant::Helix), &t).key("loader-helix"))
+        .child(loader(Loader::new().variant(LoaderVariant::Newton), &t).key("loader-newton"))
+        .child(
+            loader(Loader::new().variant(LoaderVariant::Dither).size(24.0), &t)
+                .key("loader-dither"),
+        )
+        .child(loader(Loader::new().color(t.accent).size(40.0), &t).key("loader-accent"));
 
     let cards = row()
         .gap(16.0)
@@ -1853,7 +1912,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(
                 card_footer(CardFooter::new().size(CardSize::Compact))
                     .child(text("Static shell").color(t.text_secondary)),
-            ),
+            )
+            .key("card-static"),
         )
         .child(
             card(
@@ -1865,6 +1925,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 &t,
             )
             .on_press(|s: &mut State| s.picked = !s.picked)
+            .key("card-interactive")
             .child(card_header(
                 CardHeader::new("Team plan")
                     .description(if s.picked {
@@ -1944,18 +2005,21 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     ];
     let mut arc_fieldset = row().key("arc-fieldset").gap(8.0).items_center();
     for (label, side) in arc_sides {
-        arc_fieldset = arc_fieldset.child(button(
-            label,
-            Button::new()
-                .size(ButtonSize::Small)
-                .variant(if s.arc_side == side {
-                    ButtonVariant::Secondary
-                } else {
-                    ButtonVariant::Ghost
-                }),
-            move |s: &mut State| s.arc_side = side,
-            &t,
-        ));
+        arc_fieldset = arc_fieldset.child(
+            button(
+                label,
+                Button::new()
+                    .size(ButtonSize::Small)
+                    .variant(if s.arc_side == side {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    }),
+                move |s: &mut State| s.arc_side = side,
+                &t,
+            )
+            .key(format!("arc-side-{label}")),
+        );
     }
     let arc_demo = col()
         .key("arc-demo")
@@ -2105,13 +2169,18 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .child(subtitle)
             .child(actions)
             .child(controls)
-            .child(row().gap(24.0).center_y().child(fields).child(input(
-                Input::new().placeholder("Invite code").width(Some(220.0)),
-                &s.invite,
-                |s: &mut State| &mut s.invite,
-                |_: &mut State, _| {},
-                &t,
-            )))
+            .child(
+                row().gap(24.0).center_y().child(fields).child(input(
+                    Input::new()
+                        .placeholder("Invite code")
+                        .label("Invite code")
+                        .width(Some(220.0)),
+                    &s.invite,
+                    |s: &mut State| &mut s.invite,
+                    |_: &mut State, _| {},
+                    &t,
+                )),
+            )
             .child(prefs)
             .child(crew)
             .child(deck)
@@ -2276,6 +2345,17 @@ fn main() {
                 s.reveal_head.park(true);
                 s.reveal_tail.park(true);
             }),
+            ("reduced-motion", |s: &mut State| {
+                set_reduced_motion(s, true)
+            }),
+            ("timeline-scroll", |s: &mut State| {
+                s.tl_scroll = 2.5 * 305.312
+            }),
+            ("table-sorted", |s: &mut State| {
+                s.table_sort = SortState::asc("crate");
+                s.table_rows.sort_by(|a, b| a[0].cmp(&b[0]));
+            }),
+            ("table-loading", |s: &mut State| s.table_loading = true),
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });

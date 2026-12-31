@@ -33,8 +33,8 @@ use std::rc::Rc;
 
 use rune::tok::type_;
 use rune::{
-    Color, Curve, Easing, El, GridTrack, GrowthSpec, LoopSpec, ScrollSpec, TextStyle, col, el,
-    row, text,
+    Color, Curve, Easing, El, GridTrack, GrowthSpec, LoopSpec, ScrollSpec, TextStyle, col, el, row,
+    text,
 };
 
 use crate::theme::BeuiTheme;
@@ -329,6 +329,7 @@ impl Table {
 ///     &t,
 /// )
 /// ```
+#[allow(clippy::too_many_arguments)]
 pub fn table<S: 'static>(
     cfg: Table,
     count: usize,
@@ -388,7 +389,8 @@ pub fn table<S: 'static>(
         .fill(t.control_track);
     if selectable {
         header = header.child(
-            col().key("th-select")
+            col()
+                .key("th-select")
                 .role("columnheader")
                 .column_index(1)
                 .h(row_height)
@@ -406,7 +408,10 @@ pub fn table<S: 'static>(
     for (i, column) in columns.iter().enumerate() {
         let col_index = i + 1 + selectable as usize;
         let active = sort.as_ref().is_some_and(|s| s.key == column.key);
-        let desc = active && sort.as_ref().is_some_and(|s| s.direction == SortDirection::Desc);
+        let desc = active
+            && sort
+                .as_ref()
+                .is_some_and(|s| s.direction == SortDirection::Desc);
         let key = column.key.clone();
         let on_sort = Rc::clone(&on_sort);
         let current = sort.clone();
@@ -442,9 +447,8 @@ pub fn table<S: 'static>(
                         t.text,
                     )),
             );
-            cell = cell.on_press(move |s: &mut S| {
-                on_sort(s, SortState::next(current.as_ref(), &key))
-            });
+            cell =
+                cell.on_press(move |s: &mut S| on_sort(s, SortState::next(current.as_ref(), &key)));
         }
         header = header.child(cell);
     }
@@ -469,7 +473,7 @@ pub fn table<S: 'static>(
         let selected = is_selected(s, i);
         let version = (selected, cells.clone());
         let id_for_handler = id.clone();
-        rune::memo(id.clone(), version, move || {
+        rune::memo(format!("row-{id}"), version, move || {
             let t = t_body;
             let id = id_for_handler.clone();
             let mut line = row()
@@ -489,7 +493,8 @@ pub fn table<S: 'static>(
                 let id_cell = id.clone();
                 let on_toggle_row = Rc::clone(&on_toggle_row);
                 line = line.child(
-                    col().key(format!("row-sel-{id}"))
+                    col()
+                        .key(format!("row-sel-{id}"))
                         .role("gridcell")
                         .column_index(1)
                         .h(row_height_body)
@@ -513,15 +518,13 @@ pub fn table<S: 'static>(
                         .h(row_height_body)
                         .center_y()
                         .px(CELL_PX)
-                        .child(
-                            justify(
-                                align,
-                                text(cell_text.clone())
-                                    .font(CELL_TEXT)
-                                    .color(t.text)
-                                    .truncate(),
-                            ),
-                        ),
+                        .child(justify(
+                            align,
+                            text(cell_text.clone())
+                                .font(CELL_TEXT)
+                                .color(t.text)
+                                .truncate(),
+                        )),
                 );
             }
             line
@@ -573,17 +576,15 @@ pub fn table<S: 'static>(
                         .h(row_height)
                         .center_y()
                         .px(CELL_PX)
-                        .child(
-                            justify(
-                                *align,
-                                el().key(format!("skeleton-bar-{r}-{c}"))
-                                    .h(12.0)
-                                    .w_frac(0.66)
-                                    .radius(6.0)
-                                    .fill(t.text.alpha(0.08))
-                                    .looping(LoopSpec::opacity(1.5, 0.0, 0.45, 1.0)),
-                            ),
-                        ),
+                        .child(justify(
+                            *align,
+                            el().key(format!("skeleton-bar-{r}-{c}"))
+                                .h(12.0)
+                                .w_frac(0.66)
+                                .radius(6.0)
+                                .fill(t.text.alpha(0.08))
+                                .looping(LoopSpec::opacity(1.5, 0.0, 0.45, 1.0)),
+                        )),
                 );
             }
             skels = skels.child(skel);
@@ -614,7 +615,8 @@ pub fn table<S: 'static>(
         })
         .child(scroll_body);
 
-    col().key("table")
+    col()
+        .key("table")
         .role("table")
         .label(label)
         .row_count(count)
@@ -798,7 +800,11 @@ mod tests {
         );
 
         // The header checkbox is mounted (the table is selectable).
-        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("checkbox")));
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.key.as_deref() == Some("checkbox"))
+        );
     }
 
     #[test]

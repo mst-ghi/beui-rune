@@ -113,7 +113,13 @@ pub fn collapsible<S: 'static>(
     on_open_change: impl Fn(&mut S, bool) + 'static,
     t: &BeuiTheme,
 ) -> El {
-    let Collapsible { title, content, open, disabled, spring } = cfg;
+    let Collapsible {
+        title,
+        content,
+        open,
+        disabled,
+        spring,
+    } = cfg;
     let on_open_change = Rc::new(on_open_change);
 
     let mut trigger = row()
@@ -137,8 +143,7 @@ pub fn collapsible<S: 'static>(
                 .color(t.text),
         )
         .child(
-            el()
-                .key("collapsible-indicator")
+            el().key("collapsible-indicator")
                 .a11y_hidden()
                 .size(INDICATOR, INDICATOR)
                 .center()
@@ -182,19 +187,21 @@ pub(crate) fn chevron_down(key: impl Into<String>, color: Color) -> El {
     let key = key.into();
     // A 10 × 5.6 box; each arm pivots about its own centre by ±45°.
     let arm = |key: String, x: f32, rad: f32| {
-        el()
-            .key(key)
+        el().key(key)
             .absolute(x, (GLYPH_H - ARM_H) / 2.0)
             .size(ARM_W, ARM_H)
             .radius(ARM_RADIUS)
             .fill(color)
             .rotate(rad)
     };
-    el()
-        .key(key.clone())
+    el().key(key.clone())
         .size(GLYPH_W, GLYPH_H)
         .child(arm(format!("{key}-l"), 0.0, std::f32::consts::FRAC_PI_4))
-        .child(arm(format!("{key}-r"), GLYPH_W - ARM_W, -std::f32::consts::FRAC_PI_4))
+        .child(arm(
+            format!("{key}-r"),
+            GLYPH_W - ARM_W,
+            -std::f32::consts::FRAC_PI_4,
+        ))
 }
 
 #[cfg(test)]
@@ -214,34 +221,25 @@ mod tests {
     /// test can watch the seam move under the panel.
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let t = theme(false);
-        col()
-            .w_full()
-            .h_full()
-            .fill(t.bg)
-            .pt(20.0)
-            .child(
-                col()
-                    .w(360.0)
-                    .child(
-                        collapsible(
-                            Collapsible::new("Additional information", body(t.text_secondary))
-                                .open(s.open),
-                            |s: &mut S, open: bool| {
-                                s.open = open;
-                                s.changed += 1;
-                            },
-                            &t,
-                        ),
-                    )
-                    .child(
-                        el()
-                            .key("below")
-                            .w_full()
-                            .h(24.0)
-                            .radius(6.0)
-                            .fill(t.control_track),
-                    ),
-            )
+        col().w_full().h_full().fill(t.bg).pt(20.0).child(
+            col()
+                .w(360.0)
+                .child(collapsible(
+                    Collapsible::new("Additional information", body(t.text_secondary)).open(s.open),
+                    |s: &mut S, open: bool| {
+                        s.open = open;
+                        s.changed += 1;
+                    },
+                    &t,
+                ))
+                .child(
+                    el().key("below")
+                        .w_full()
+                        .h(24.0)
+                        .radius(6.0)
+                        .fill(t.control_track),
+                ),
+        )
     }
 
     /// The same section with toggles ignored.
@@ -252,15 +250,13 @@ mod tests {
             .h_full()
             .fill(t.bg)
             .pt(20.0)
-            .child(
-                collapsible(
-                    Collapsible::new("Additional information", body(t.text_secondary))
-                        .disabled(true)
-                        .open(s.open),
-                    |s: &mut S, _| s.open = !s.open,
-                    &t,
-                ),
-            )
+            .child(collapsible(
+                Collapsible::new("Additional information", body(t.text_secondary))
+                    .disabled(true)
+                    .open(s.open),
+                |s: &mut S, _| s.open = !s.open,
+                &t,
+            ))
     }
 
     /// The example body: the muted paragraph plus the close control, with a
@@ -271,15 +267,25 @@ mod tests {
             .w_full()
             .pt(12.0)
             .gap(12.0)
-            .child(el().key("body-slab").w_full().h(64.0).radius(8.0).fill(muted))
+            .child(
+                el().key("body-slab")
+                    .w_full()
+                    .h(64.0)
+                    .radius(8.0)
+                    .fill(muted),
+            )
     }
 
     fn listed(rt: &Runtime<S>, key: &str) -> Option<rune::ElementInfo> {
-        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key))
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
     }
 
     fn rect(rt: &Runtime<S>, key: &str) -> [f32; 4] {
-        listed(rt, key).unwrap_or_else(|| panic!("{key} is not mounted")).rect
+        listed(rt, key)
+            .unwrap_or_else(|| panic!("{key} is not mounted"))
+            .rect
     }
 
     /// The panel's intrinsic open height: the 12 pt lead plus the 64 pt slab.
@@ -302,7 +308,11 @@ mod tests {
             Some(false),
             "the trigger says it can open and is closed"
         );
-        assert!((trigger.rect[3] - 40.0).abs() < 0.5, "min-h-10: {:?}", trigger.rect);
+        assert!(
+            (trigger.rect[3] - 40.0).abs() < 0.5,
+            "min-h-10: {:?}",
+            trigger.rect
+        );
 
         let indicator = listed(&rt, "collapsible-indicator").expect("the indicator mounts");
         assert!((indicator.rect[2] - INDICATOR).abs() < 0.5, "size-4");
@@ -330,7 +340,8 @@ mod tests {
             "the slab sits right under the trigger while closed"
         );
         assert!(
-            rt.find_all_by_role("region", "Additional information").is_empty(),
+            rt.find_all_by_role("region", "Additional information")
+                .is_empty(),
             "the closed region stays out of the accessibility tree"
         );
     }
@@ -345,7 +356,9 @@ mod tests {
         rt.frame(0.0);
         let slab_before = rect(&rt, "below")[1];
 
-        let (x, y) = rt.find("collapsible-trigger").expect("the trigger is pressable");
+        let (x, y) = rt
+            .find("collapsible-trigger")
+            .expect("the trigger is pressable");
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(1.0 / 60.0);
@@ -394,7 +407,8 @@ mod tests {
         );
         let tree = rt.accessibility_json().to_string();
         assert!(
-            !rt.find_all_by_role("region", "Additional information").is_empty(),
+            !rt.find_all_by_role("region", "Additional information")
+                .is_empty(),
             "the open region is exposed: {tree}"
         );
     }
@@ -405,7 +419,15 @@ mod tests {
             system_dark: false,
             scale: 2.0,
         };
-        let mut rt = Runtime::new(S { open: true, ..S::default() }, view, (420.0, 300.0), env);
+        let mut rt = Runtime::new(
+            S {
+                open: true,
+                ..S::default()
+            },
+            view,
+            (420.0, 300.0),
+            env,
+        );
         rt.frame(0.0);
         // Opening lands immediately on mount, so the panel is at rest already.
         for _ in 0..4 {
@@ -418,10 +440,7 @@ mod tests {
         rt.pointer_up(x, y);
         rt.frame(1.0 / 60.0);
         let mid = rect(&rt, "collapsible-content")[3];
-        assert!(
-            mid > 1.0 && mid < OPEN_H,
-            "the panel is mid-fold: {mid}"
-        );
+        assert!(mid > 1.0 && mid < OPEN_H, "the panel is mid-fold: {mid}");
 
         // Reversal: pressing again mid-fold re-opens from the current height
         // and velocity — the fold keeps easing down for a moment before the

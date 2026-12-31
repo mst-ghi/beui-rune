@@ -490,7 +490,7 @@ mod tests {
             system_dark: false,
             scale: 2.0,
         };
-        let mut rt = Runtime::new(S::default(), view_pair, (320.0, 240.0), env);
+        let mut rt = Runtime::new(S, view_pair, (320.0, 240.0), env);
         rt.frame(0.0);
 
         // The status role announces itself to assistive technology.
@@ -525,7 +525,7 @@ mod tests {
             system_dark: false,
             scale: 2.0,
         };
-        let mut rt = Runtime::new(S::default(), view_dots_1x, (160.0, 120.0), env);
+        let mut rt = Runtime::new(S, view_dots_1x, (160.0, 120.0), env);
         rt.frame(0.0);
         let rest = dot_y(&rt);
 
@@ -557,8 +557,8 @@ mod tests {
             system_dark: false,
             scale: 2.0,
         };
-        let mut slow = Runtime::new(S::default(), view_dots_1x, (160.0, 120.0), env);
-        let mut fast = Runtime::new(S::default(), view_dots_2x, (160.0, 120.0), env);
+        let mut slow = Runtime::new(S, view_dots_1x, (160.0, 120.0), env);
+        let mut fast = Runtime::new(S, view_dots_2x, (160.0, 120.0), env);
         slow.frame(0.0);
         fast.frame(0.0);
 
@@ -593,7 +593,7 @@ mod tests {
             system_dark: false,
             scale: 2.0,
         };
-        let mut rt = Runtime::new(S::default(), view_spinner, (160.0, 120.0), env);
+        let mut rt = Runtime::new(S, view_spinner, (160.0, 120.0), env);
         rt.frame(0.0);
         let r0 = rt
             .presented_pose("loader-arc")

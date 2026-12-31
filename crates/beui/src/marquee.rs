@@ -199,6 +199,12 @@ impl MarqueeState {
         self
     }
 
+    /// Toggles reduced motion in place, the way a shell syncs the system
+    /// `Cx::reduced_motion` flag without rebuilding the state's [`Live`] handle.
+    pub fn set_reduce_motion(&mut self, yes: bool) {
+        self.reduce_motion = yes;
+    }
+
     /// The measured track size along the loop axis, once layout has reported
     /// it (0 until then).
     pub fn travel(&self) -> f32 {

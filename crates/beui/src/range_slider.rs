@@ -72,6 +72,8 @@
 
 use std::rc::Rc;
 
+type OnChange<S> = Rc<dyn Fn(&mut S, f32) + 'static>;
+
 use rune::{Cursor, Drag, El, Key, KeyEvent, Live, Mods, Phase, Spring, Tx, el};
 
 use crate::motion::SPRING_GLIDE;
@@ -133,6 +135,7 @@ fn round6(v: f64) -> f64 {
 /// candidate when the step does not divide the range, so a pointer near the
 /// end does not snap back onto the last whole step (beUI's exported
 /// `snapSliderValue`, verbatim).
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-safe guard: `!(max > min)` also catches NaN.
 pub fn snap_slider_value(next: f32, min: f32, max: f32, step: f32) -> f32 {
     // Neither case has a grid to walk. An empty range has exactly one legal
     // point, and a non-positive step only needs a clamp, which also keeps
@@ -370,7 +373,7 @@ pub fn range_slider<S: 'static>(
     let stride = if cfg.step > 0.0 { cfg.step } else { 1.0 };
     let current = cfg.value.clamp(lo, hi);
     let percent = percent_of(current, lo, hi);
-    let on_change: Rc<dyn Fn(&mut S, f32)> = Rc::new(on_change);
+    let on_change: OnChange<S> = Rc::new(on_change);
     let reduce = cfg.reduce_motion;
 
     // Publish the build-time read: keyboard and external value changes set
@@ -415,8 +418,7 @@ pub fn range_slider<S: 'static>(
                 let tp = percent_of(value, lo, hi);
                 let centre = TICK_INSET + (w - 2.0 * TICK_INSET).max(0.0) * tp / 100.0;
                 track = track.child(
-                    el()
-                        .key(format!("{key}.tick.{value}"))
+                    el().key(format!("{key}.tick.{value}"))
                         .absolute(centre - TICK / 2.0, TRACK_H / 2.0 - TICK / 2.0)
                         .size(TICK, TICK)
                         .radius(TICK / 2.0)
@@ -464,35 +466,56 @@ pub fn range_slider<S: 'static>(
         let thumb_key = format!("{key}.thumb");
         let value_built = current;
         let on_drag_change = Rc::clone(&on_change);
-        track = track
-            .cursor(Cursor::Grab)
-            .on_drag(move |s: &mut S, drag: &mut Drag, tx: &mut Tx| match drag.phase {
-                Phase::Down => {
-                    // beUI's onPointerDown: start the drag, focus the handle
-                    // (no ring — beUI's focusFromPointer), lift it, commit
-                    // at the press point.
-                    tx.focus(thumb_key.clone(), false);
-                    if !reduce {
-                        cell_lift.set(LIFT);
-                    }
-                    commit_at(
-                        drag, &cell_thumb, &cell_fill, lo, hi, stride, w, value_built,
-                        s, &on_drag_change, tx,
-                    );
-                }
-                Phase::Move => {
-                    commit_at(
-                        drag, &cell_thumb, &cell_fill, lo, hi, stride, w, value_built,
-                        s, &on_drag_change, tx,
-                    );
-                }
-                Phase::Up => {
-                    // beUI's endDrag: the bounce sets back. Only the live
-                    // lane moves, so the frame stays live-only.
-                    cell_lift.set(1.0);
-                    tx.live_only();
-                }
-            });
+        track =
+            track
+                .cursor(Cursor::Grab)
+                .on_drag(
+                    move |s: &mut S, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+                        Phase::Down => {
+                            // beUI's onPointerDown: start the drag, focus the handle
+                            // (no ring — beUI's focusFromPointer), lift it, commit
+                            // at the press point.
+                            tx.focus(thumb_key.clone(), false);
+                            if !reduce {
+                                cell_lift.set(LIFT);
+                            }
+                            commit_at(
+                                drag,
+                                &cell_thumb,
+                                &cell_fill,
+                                lo,
+                                hi,
+                                stride,
+                                w,
+                                value_built,
+                                s,
+                                &on_drag_change,
+                                tx,
+                            );
+                        }
+                        Phase::Move => {
+                            commit_at(
+                                drag,
+                                &cell_thumb,
+                                &cell_fill,
+                                lo,
+                                hi,
+                                stride,
+                                w,
+                                value_built,
+                                s,
+                                &on_drag_change,
+                                tx,
+                            );
+                        }
+                        Phase::Up => {
+                            // beUI's endDrag: the bounce sets back. Only the live
+                            // lane moves, so the frame stays live-only.
+                            cell_lift.set(1.0);
+                            tx.live_only();
+                        }
+                    },
+                );
 
         // The keyboard map (beUI's onKeyDown, verbatim): arrows one step,
         // PageUp/PageDown ten, Home and End the edges, modifier chords
@@ -538,7 +561,7 @@ fn commit_at<S: 'static>(
     w: f32,
     value_built: f32,
     s: &mut S,
-    on_change: &Rc<dyn Fn(&mut S, f32)>,
+    on_change: &OnChange<S>,
     tx: &mut Tx,
 ) {
     if drag.w <= 0.0 {
@@ -558,7 +581,7 @@ fn commit_at<S: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use rune::{col, Cx, Env, KeyEvent, Mods, Runtime};
+    use rune::{Cx, Env, KeyEvent, Mods, Runtime, col};
 
     use super::*;
     use crate::theme::theme;
@@ -617,7 +640,10 @@ mod tests {
     }
 
     fn env() -> Env {
-        Env { system_dark: false, scale: 2.0 }
+        Env {
+            system_dark: false,
+            scale: 2.0,
+        }
     }
 
     fn info(rt: &Runtime<S>, key: &str) -> rune::ElementInfo {
@@ -659,7 +685,10 @@ mod tests {
     }
 
     fn key(rt: &mut Runtime<S>, key: Key) {
-        rt.key(KeyEvent { key, mods: Mods::NONE });
+        rt.key(KeyEvent {
+            key,
+            mods: Mods::NONE,
+        });
         // The next press must read the rebuilt handler's value.
         rt.frame(1.0 / 60.0);
     }
@@ -667,7 +696,10 @@ mod tests {
     #[test]
     fn renders_the_track_fill_ticks_and_thumb_at_the_value() {
         let mut rt = Runtime::new(
-            S { value: 40.0, ..S::default() },
+            S {
+                value: 40.0,
+                ..S::default()
+            },
             view,
             (400.0, 200.0),
             env(),
@@ -756,7 +788,11 @@ mod tests {
     #[test]
     fn dragging_walks_the_steps_and_the_max_stays_reachable() {
         let mut rt = Runtime::new(
-            S { step: 4.0, max: 10.0, ..S::default() },
+            S {
+                step: 4.0,
+                max: 10.0,
+                ..S::default()
+            },
             view,
             (400.0, 200.0),
             env(),
@@ -789,7 +825,10 @@ mod tests {
     #[test]
     fn keyboard_steps_pages_and_jumps_with_chords_falling_through() {
         let mut rt = Runtime::new(
-            S { value: 40.0, ..S::default() },
+            S {
+                value: 40.0,
+                ..S::default()
+            },
             view,
             (400.0, 200.0),
             env(),
@@ -820,7 +859,13 @@ mod tests {
         assert_eq!(rt.state.changes.last(), Some(&0.0), "Home landed the last");
 
         // A modifier chord falls through (beUI's alt/ctrl/meta check).
-        rt.key(KeyEvent { key: Key::Right, mods: Mods { ctrl: true, ..Mods::NONE } });
+        rt.key(KeyEvent {
+            key: Key::Right,
+            mods: Mods {
+                ctrl: true,
+                ..Mods::NONE
+            },
+        });
         assert_eq!(rt.state.changes.last(), Some(&0.0), "the chord is ignored");
     }
 
@@ -843,13 +888,20 @@ mod tests {
         rt.pointer_up(x, y);
         settle(&mut rt);
         let settled = info(&rt, "slider.thumb").scale;
-        assert!((settled - 1.0).abs() < 0.01, "and sets back to 1 ({settled})");
+        assert!(
+            (settled - 1.0).abs() < 0.01,
+            "and sets back to 1 ({settled})"
+        );
     }
 
     #[test]
     fn disabled_freezes_the_slider() {
         let mut rt = Runtime::new(
-            S { value: 40.0, disabled: true, ..S::default() },
+            S {
+                value: 40.0,
+                disabled: true,
+                ..S::default()
+            },
             view,
             (400.0, 200.0),
             env(),
@@ -878,7 +930,11 @@ mod tests {
     #[test]
     fn reduce_motion_lands_the_follow_at_once_and_skips_the_lift() {
         let mut rt = Runtime::new(
-            S { value: 0.0, reduce: true, ..S::default() },
+            S {
+                value: 0.0,
+                reduce: true,
+                ..S::default()
+            },
             view,
             (400.0, 200.0),
             env(),

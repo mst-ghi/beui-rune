@@ -180,7 +180,9 @@ pub fn accordion<S: 'static>(
     let Accordion { items, collapsible } = cfg;
     let on_change: OnChange<S> = Rc::new(on_change);
     let n = items.len();
-    let open_index = items.iter().position(|item| value == Some(item.id.as_str()));
+    let open_index = items
+        .iter()
+        .position(|item| value == Some(item.id.as_str()));
 
     let mut root = col().key("accordion").w_full().motion(ROW);
     for (index, item) in items.into_iter().enumerate() {
@@ -219,7 +221,13 @@ fn row_card<S: 'static>(
     on_change: &OnChange<S>,
     t: &BeuiTheme,
 ) -> El {
-    let AccordionItem { id, title, description, icon, disabled } = item;
+    let AccordionItem {
+        id,
+        title,
+        description,
+        icon,
+        disabled,
+    } = item;
     let content_key = format!("accordion-content-{id}");
     let on_press = (!disabled).then(|| {
         let on_change = Rc::clone(on_change);
@@ -250,8 +258,7 @@ fn row_card<S: 'static>(
         .expanded(open);
     if let Some(icon) = icon {
         trigger = trigger.child(
-            el()
-                .key(format!("accordion-icon-{id}"))
+            el().key(format!("accordion-icon-{id}"))
                 .size(ICON, ICON)
                 .center()
                 .a11y_hidden()
@@ -268,14 +275,16 @@ fn row_card<S: 'static>(
                 .truncate_fade(),
         )
         .child(
-            el()
-                .key(format!("accordion-chevron-{id}"))
+            el().key(format!("accordion-chevron-{id}"))
                 .a11y_hidden()
                 .size(CHEVRON_SLOT, CHEVRON_SLOT)
                 .center()
                 .rotate(if open { std::f32::consts::PI } else { 0.0 })
                 .rotate_motion(CHEVRON)
-                .child(chevron_down(format!("accordion-chevron-glyph-{id}"), t.text_secondary)),
+                .child(chevron_down(
+                    format!("accordion-chevron-glyph-{id}"),
+                    t.text_secondary,
+                )),
         );
     if disabled {
         trigger = trigger.disabled(true);
@@ -356,48 +365,42 @@ mod tests {
 
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let t = theme(false);
-        col()
-            .w_full()
-            .h_full()
-            .fill(t.bg)
-            .pt(20.0)
-            .child(
-                accordion(
-                    Accordion::new(items()),
-                    s.open.as_deref(),
-                    |s: &mut S, v: Option<String>| s.open = v,
-                    &t,
-                )
-                .w(360.0),
+        col().w_full().h_full().fill(t.bg).pt(20.0).child(
+            accordion(
+                Accordion::new(items()),
+                s.open.as_deref(),
+                |s: &mut S, v: Option<String>| s.open = v,
+                &t,
             )
+            .w(360.0),
+        )
     }
 
     /// The same accordion with the open row pinned shut (beUI's
     /// `collapsible(false)`).
     fn view_pinned(s: &S, _: &mut Cx<S>) -> El {
         let t = theme(false);
-        col()
-            .w_full()
-            .h_full()
-            .fill(t.bg)
-            .pt(20.0)
-            .child(
-                accordion(
-                    Accordion::new(items()).collapsible(false),
-                    s.open.as_deref(),
-                    |s: &mut S, v: Option<String>| s.open = v,
-                    &t,
-                )
-                .w(360.0),
+        col().w_full().h_full().fill(t.bg).pt(20.0).child(
+            accordion(
+                Accordion::new(items()).collapsible(false),
+                s.open.as_deref(),
+                |s: &mut S, v: Option<String>| s.open = v,
+                &t,
             )
+            .w(360.0),
+        )
     }
 
     fn listed(rt: &Runtime<S>, key: &str) -> Option<rune::ElementInfo> {
-        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key))
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
     }
 
     fn rect(rt: &Runtime<S>, key: &str) -> [f32; 4] {
-        listed(rt, key).unwrap_or_else(|| panic!("{key} is not mounted")).rect
+        listed(rt, key)
+            .unwrap_or_else(|| panic!("{key} is not mounted"))
+            .rect
     }
 
     fn margin_top(rt: &Runtime<S>, key: &str) -> f32 {
@@ -405,7 +408,9 @@ mod tests {
     }
 
     fn press(rt: &mut Runtime<S>, key: &str) {
-        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key} is not pressable"));
+        let (x, y) = rt
+            .find(key)
+            .unwrap_or_else(|| panic!("{key} is not pressable"));
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
     }
@@ -438,10 +443,14 @@ mod tests {
         }
         let top = rect(&rt, "accordion-item-brief");
         let bottom = rect(&rt, "accordion-item-ship");
-        let stacked: f32 = [top, rect(&rt, "accordion-item-checklist"), rect(&rt, "accordion-item-notes")]
-            .iter()
-            .map(|r| r[3])
-            .sum();
+        let stacked: f32 = [
+            top,
+            rect(&rt, "accordion-item-checklist"),
+            rect(&rt, "accordion-item-notes"),
+        ]
+        .iter()
+        .map(|r| r[3])
+        .sum();
         assert!(
             (bottom[1] - (top[1] + stacked)).abs() < 0.5,
             "the rows form one connected card: {top:?} … {bottom:?}"
@@ -466,7 +475,11 @@ mod tests {
 
         let panel = listed(&rt, "accordion-content-checklist").expect("the open row has a panel");
         assert_eq!(panel.role, "region");
-        assert!(panel.rect[3] > 30.0, "the panel grew open: {:?}", panel.rect);
+        assert!(
+            panel.rect[3] > 30.0,
+            "the panel grew open: {:?}",
+            panel.rect
+        );
         let body_full = listed(&rt, "accordion-body-checklist").unwrap().rect[3];
         assert!(
             (listed(&rt, "accordion-body-checklist").unwrap().visible[3] - body_full).abs() < 0.5,
@@ -499,7 +512,10 @@ mod tests {
             (ship_y - (notes[1] + notes[3])).abs() < 0.5,
             "rows below the gap stay flush with each other"
         );
-        assert!(panel.rect[3] > SEPARATION, "the panel contributed real height");
+        assert!(
+            panel.rect[3] > SEPARATION,
+            "the panel contributed real height"
+        );
 
         // The disabled row never opens.
         press(&mut rt, "accordion-trigger-notes");

@@ -631,6 +631,7 @@ impl Parallax {
 /// window-space rects — beUI's `useScroll` `offset: ["start end",
 /// "end start"]`: 0 when the element's start meets the viewport's end, 1
 /// when its end leaves the viewport's start.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-safe guard: `!(span > 0.0)` also catches NaN.
 fn transit(view: [f32; 4], rect: [f32; 4], axis: ParallaxAxis) -> Option<f32> {
     let (v_edge, v_span, r_edge, r_span) = match axis {
         ParallaxAxis::Y => (view[1], view[3], rect[1], rect[3]),

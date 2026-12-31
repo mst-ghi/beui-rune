@@ -33,7 +33,7 @@
 //! per-glyph filter lane; `format`/`locale` reduce to the [`Ticker::grouped`]
 //! separator switch over the default fixed-decimal formatting.
 //!
-//! The swap rides the same child-swap idiom the [`crate::alert`] icon slot
+//! The swap rides the same child-swap idiom the [`crate::alert()`] icon slot
 //! uses: the outgoing glyph lifts out on `child_exit` while the incoming one
 //! slides in from the travel side, overlapping in place like beUI's
 //! `AnimatePresence` `popLayout`, with beUI's `position * stagger` delay on

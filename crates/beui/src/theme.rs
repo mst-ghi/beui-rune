@@ -93,9 +93,17 @@ pub fn theme(dark: bool) -> BeuiTheme {
         danger_hover: c(DANGER_HOVER),
         danger_press: c(DANGER_PRESS),
         success: c(SUCCESS),
-        success_text: c(if dark { SUCCESS_TEXT_DARK } else { SUCCESS_TEXT }),
+        success_text: c(if dark {
+            SUCCESS_TEXT_DARK
+        } else {
+            SUCCESS_TEXT
+        }),
         warning: c(WARNING),
-        warning_text: c(if dark { WARNING_TEXT_DARK } else { WARNING_TEXT }),
+        warning_text: c(if dark {
+            WARNING_TEXT_DARK
+        } else {
+            WARNING_TEXT
+        }),
     }
 }
 

@@ -14,7 +14,7 @@
 //! ([`El::scroll_mouse_drag`]), which shares the touch physics — elastic
 //! rubber-band and rebound, click-to-catch while coasting, and plain clicks on
 //! child cards surviving the 4 pt slop, exactly beUI's `DRAG_THRESHOLD` — and
-//! carries CSS scroll snap ([`ScrollSnapType::X_MANDATORY`] with
+//! carries CSS scroll snap (`ScrollSnapType::x_mandatory()` with
 //! [`ScrollSnapAlign::Center`] on each card), so a coast settles onto an event
 //! without a step the way beUI's `animate(scroll, to, spring)` did; Rune's
 //! fling replaces beUI's hand-rolled flick projection, and Reduce Motion
@@ -546,7 +546,7 @@ pub fn timeline<S: 'static>(
                             .fill(t.bg)
                             .border(1.0, t.card_border)
                             .center()
-                            .child(ev.media.clone().unwrap_or_else(|| el())),
+                            .child(ev.media.clone().unwrap_or_else(el)),
                     ),
             );
         card = if let Some(meta) = ev.meta.clone() {
@@ -811,7 +811,10 @@ mod tests {
 
         press(&mut rt, "tl-card-android");
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.state.pick, 1, "beUI's glideTo commits the target upfront");
+        assert_eq!(
+            rt.state.pick, 1,
+            "beUI's glideTo commits the target upfront"
+        );
 
         let mid = info(&rt, "tl-card-android").scale;
         assert!(
@@ -873,7 +876,10 @@ mod tests {
         rt.pointer_up(x0 - STEP, y0);
         settle(&mut rt);
 
-        assert_eq!(rt.state.pick, 1, "the settle reports the event under the center");
+        assert_eq!(
+            rt.state.pick, 1,
+            "the settle reports the event under the center"
+        );
         let android = rect(&rt, "tl-card-android");
         assert!(
             (android[0] - PAD).abs() < 0.5,
@@ -901,7 +907,11 @@ mod tests {
         rt.pointer_up(x0 - 104.0, y0);
         settle(&mut rt);
 
-        assert_eq!(rt.state.pick, 2, "the flick coasted to the end: {}", rt.state.pick);
+        assert_eq!(
+            rt.state.pick, 2,
+            "the flick coasted to the end: {}",
+            rt.state.pick
+        );
         let two = rect(&rt, "tl-card-two");
         assert!((two[0] - PAD).abs() < 0.5, "card 2 centered");
     }

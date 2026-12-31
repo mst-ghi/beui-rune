@@ -76,12 +76,16 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+
 use std::sync::{Arc, Mutex, PoisonError};
+
+type OnDismiss<S> = Rc<dyn Fn(&mut S, &str) + 'static>;
+type OnAction<S> = Rc<dyn Fn(&mut S, ToastPress) + 'static>;
 
 use rune::tok::type_;
 use rune::{
-    Color, Curve, Drag, Easing, Effect, El, Live, LiveRegion, Phase, Spring, TextStyle,
-    Transition, Tx, Vec2, col, el, row, text,
+    Color, Curve, Drag, Easing, Effect, El, Live, LiveRegion, Phase, Spring, TextStyle, Transition,
+    Tx, Vec2, col, el, row, text,
 };
 
 use crate::theme::BeuiTheme;
@@ -121,14 +125,26 @@ const ELASTIC_HELD: f32 = 0.04;
 /// beUI's `EASE_OUT` — `cubic-bezier(0.16, 1, 0.3, 1)` (lib/ease.ts).
 const EASE_OUT: Easing = Easing::cubic(0.16, 1.0, 0.3, 1.0);
 /// beUI's enter tween (`ENTER { duration: 0.22, ease: EASE_OUT }`).
-const ENTER: Curve = Curve::Tween { duration: 0.22, easing: EASE_OUT };
+const ENTER: Curve = Curve::Tween {
+    duration: 0.22,
+    easing: EASE_OUT,
+};
 /// beUI's exit tween (`EXIT { duration: 0.16, ease: EASE_OUT }`).
-const EXIT: Curve = Curve::Tween { duration: 0.16, easing: EASE_OUT };
+const EXIT: Curve = Curve::Tween {
+    duration: 0.16,
+    easing: EASE_OUT,
+};
 /// beUI's reduced-motion fade (`FADE { duration: 0.12, ease: EASE_OUT }`).
-const FADE: Curve = Curve::Tween { duration: 0.12, easing: EASE_OUT };
+const FADE: Curve = Curve::Tween {
+    duration: 0.12,
+    easing: EASE_OUT,
+};
 /// beUI's status swap (`SWAP { duration: 0.2, ease: EASE_OUT }` in
 /// toast-body.tsx — the icon and title crossfade on a status change).
-const SWAP: Curve = Curve::Tween { duration: 0.2, easing: EASE_OUT };
+const SWAP: Curve = Curve::Tween {
+    duration: 0.2,
+    easing: EASE_OUT,
+};
 /// How far the swap travels (beUI's `y: ±4`).
 const SWAP_TRAVEL: f32 = 4.0;
 /// How much the swap blurs (beUI's `filter: blur(2px)`).
@@ -158,13 +174,28 @@ const DEFAULT_GAP: f32 = 8.0;
 const ICON: f32 = 16.0;
 const STROKE: f32 = 1.6;
 /// Title and body copy (`text-[13px] leading-[18px]`; the title is medium).
-const TITLE: TextStyle =
-    TextStyle { size: 13.0, weight: 500.0, line_height: 18.0, tracking: 0.0, ..type_::BODY };
-const BODY: TextStyle =
-    TextStyle { size: 13.0, weight: 400.0, line_height: 18.0, tracking: 0.0, ..type_::BODY };
+const TITLE: TextStyle = TextStyle {
+    size: 13.0,
+    weight: 500.0,
+    line_height: 18.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
+const BODY: TextStyle = TextStyle {
+    size: 13.0,
+    weight: 400.0,
+    line_height: 18.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
 /// Action and cancel labels (`text-[13px] font-medium`).
-const BUTTON_FONT: TextStyle =
-    TextStyle { size: 13.0, weight: 500.0, line_height: 18.0, tracking: 0.0, ..type_::BODY };
+const BUTTON_FONT: TextStyle = TextStyle {
+    size: 13.0,
+    weight: 500.0,
+    line_height: 18.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
 /// Action, cancel and close control (`h-7` / `size-7`), `px-3` labels.
 const ACTION_H: f32 = 28.0;
 const ACTION_PX: f32 = 12.0;
@@ -222,7 +253,10 @@ pub struct ToastAction {
 impl ToastAction {
     /// An action that closes the toast when pressed.
     pub fn new(label: impl Into<String>) -> ToastAction {
-        ToastAction { label: label.into(), keeps_open: false }
+        ToastAction {
+            label: label.into(),
+            keeps_open: false,
+        }
     }
 
     /// Keep the toast open after the press.
@@ -453,7 +487,11 @@ impl ToastState {
 
     /// Sets the stack's default countdown in seconds (beUI's `duration`).
     pub fn duration(mut self, secs: f64) -> ToastState {
-        self.duration = if secs.is_finite() && secs > 0.0 { secs } else { DEFAULT_DURATION };
+        self.duration = if secs.is_finite() && secs > 0.0 {
+            secs
+        } else {
+            DEFAULT_DURATION
+        };
         self
     }
 
@@ -555,7 +593,11 @@ impl ToastState {
         // duration, and an update is never a fresh arrival. A toast on its
         // way out is gone from beUI's store already, so an update to its id
         // arrives as a brand-new toast.
-        let id = if toast.id.is_empty() { self.next_id() } else { toast.id.clone() };
+        let id = if toast.id.is_empty() {
+            self.next_id()
+        } else {
+            toast.id.clone()
+        };
         let existing = self.toasts.iter_mut().find(|t| t.id == id && !t.leaving);
         if let Some(existing) = existing {
             self.dirty = true;
@@ -584,11 +626,19 @@ impl ToastState {
         toast.last_time = None;
         self.toasts.push(toast);
         self.dirty = true;
-        self.lock().drag_lives.entry(id.clone()).or_insert_with(|| Live::new([0.0, 0.0]));
+        self.lock()
+            .drag_lives
+            .entry(id.clone())
+            .or_insert_with(|| Live::new([0.0, 0.0]));
         // beUI's limit: older toasts drop off when a new one arrives —
         // retired, not dropped, so their exit plays.
         if let Some(limit) = self.limit {
-            let overflow = self.toasts.iter().filter(|t| !t.leaving).count().saturating_sub(limit.max(1));
+            let overflow = self
+                .toasts
+                .iter()
+                .filter(|t| !t.leaving)
+                .count()
+                .saturating_sub(limit.max(1));
             if overflow > 0 {
                 let exit = self.exit_pose();
                 let drop: Vec<String> = self
@@ -687,8 +737,12 @@ impl ToastState {
     /// drops back the way it came in.
     pub fn clear(&mut self) {
         let pose = self.exit_pose();
-        let ids: Vec<String> =
-            self.toasts.iter().filter(|t| !t.leaving).map(|t| t.id.clone()).collect();
+        let ids: Vec<String> = self
+            .toasts
+            .iter()
+            .filter(|t| !t.leaving)
+            .map(|t| t.id.clone())
+            .collect();
         for id in ids {
             self.retire(&id, pose);
         }
@@ -768,8 +822,9 @@ impl ToastState {
         // ones retired before it drop now and the removal plays (beUI's
         // popLayout reflow under the exit).
         let before = self.toasts.len();
-        self.toasts
-            .retain(|toast| !toast.leaving || toast.leaving_since.map_or(false, |since| since >= now));
+        self.toasts.retain(|toast| {
+            !toast.leaving || toast.leaving_since.is_some_and(|since| since >= now)
+        });
         if self.toasts.len() != before {
             changed = true;
         }
@@ -810,7 +865,10 @@ pub enum ToastPosition {
 impl ToastPosition {
     /// Whether the stack grows up from the bottom edge (beUI's `edge: +1`).
     pub fn from_bottom(self) -> bool {
-        matches!(self, Self::BottomLeft | Self::BottomCenter | Self::BottomRight)
+        matches!(
+            self,
+            Self::BottomLeft | Self::BottomCenter | Self::BottomRight
+        )
     }
 }
 
@@ -829,7 +887,12 @@ pub struct SwipeSet {
 
 impl Default for SwipeSet {
     fn default() -> Self {
-        SwipeSet { left: true, right: true, top: false, bottom: true }
+        SwipeSet {
+            left: true,
+            right: true,
+            top: false,
+            bottom: true,
+        }
     }
 }
 
@@ -871,7 +934,11 @@ impl SwipeSet {
         let horizontal = self.left || self.right;
         let vertical = self.top || self.bottom;
         [
-            if horizontal { ELASTIC_FREE } else { ELASTIC_HELD },
+            if horizontal {
+                ELASTIC_FREE
+            } else {
+                ELASTIC_HELD
+            },
             if vertical { ELASTIC_FREE } else { ELASTIC_HELD },
         ]
     }
@@ -956,7 +1023,11 @@ impl ToastStack {
 
     /// Space between toasts in the open list, in pt (beUI's `gap`).
     pub fn gap(mut self, pts: f32) -> ToastStack {
-        self.gap = if pts.is_finite() && pts >= 0.0 { pts } else { DEFAULT_GAP };
+        self.gap = if pts.is_finite() && pts >= 0.0 {
+            pts
+        } else {
+            DEFAULT_GAP
+        };
         self
     }
 
@@ -976,7 +1047,12 @@ impl ToastStack {
 
     /// Turns swipe dismissal off (beUI's empty `swipeDirections`).
     pub fn no_swipe(mut self) -> ToastStack {
-        self.swipe = SwipeSet { left: false, right: false, top: false, bottom: false };
+        self.swipe = SwipeSet {
+            left: false,
+            right: false,
+            top: false,
+            bottom: false,
+        };
         self
     }
 
@@ -1019,9 +1095,13 @@ pub fn toast_stack<S: 'static>(
     on_action: impl Fn(&mut S, ToastPress) + 'static,
     t: &BeuiTheme,
 ) -> El {
-    let on_dismiss: Rc<dyn Fn(&mut S, &str)> = Rc::new(on_dismiss);
-    let on_action: Rc<dyn Fn(&mut S, ToastPress)> = Rc::new(on_action);
-    let edge: f32 = if cfg.position.from_bottom() { 1.0 } else { -1.0 };
+    let on_dismiss: OnDismiss<S> = Rc::new(on_dismiss);
+    let on_action: OnAction<S> = Rc::new(on_action);
+    let edge: f32 = if cfg.position.from_bottom() {
+        1.0
+    } else {
+        -1.0
+    };
     let key = cfg.key.clone();
 
     // beUI's visible slice, newest last. Toasts on their way out still build
@@ -1030,8 +1110,11 @@ pub fn toast_stack<S: 'static>(
     // open-list reads stay with the toasts that are staying.
     let alive: Vec<Toast> = state.toasts().to_vec();
     let open = (cfg.expand || state.is_reading()) && !alive.is_empty();
-    let resting: Vec<Toast> =
-        alive.iter().filter(|toast| !toast.leaving).cloned().collect();
+    let resting: Vec<Toast> = alive
+        .iter()
+        .filter(|toast| !toast.leaving)
+        .cloned()
+        .collect();
     let shown: Vec<Toast> = if open {
         alive.iter().rev().take(cfg.max_visible).cloned().collect()
     } else {
@@ -1040,7 +1123,7 @@ pub fn toast_stack<S: 'static>(
 
     // beUI's back layers: ghost pills behind the newest while the stack is
     // closed — never under custom content, which stands alone.
-    let custom = resting.last().map_or(false, |toast| toast.custom.is_some());
+    let custom = resting.last().is_some_and(|toast| toast.custom.is_some());
     let back_layers = if open || custom {
         0
     } else {
@@ -1064,7 +1147,10 @@ pub fn toast_stack<S: 'static>(
     // happens on the over.
     let hover_cell = state.shared.clone();
     stack = stack.on_hover_change_any(move |hovered, _: &mut Tx| {
-        hover_cell.lock().unwrap_or_else(PoisonError::into_inner).pointer_over = hovered;
+        hover_cell
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pointer_over = hovered;
     });
 
     for (depth, toast) in shown.iter().enumerate() {
@@ -1121,8 +1207,8 @@ fn toast_row<S: 'static>(
     depth: usize,
     edge: f32,
     back_layers: usize,
-    on_dismiss: &Rc<dyn Fn(&mut S, &str)>,
-    on_action: &Rc<dyn Fn(&mut S, ToastPress)>,
+    on_dismiss: &OnDismiss<S>,
+    on_action: &OnAction<S>,
     t: &BeuiTheme,
 ) -> El {
     let key = cfg.key.clone();
@@ -1134,9 +1220,16 @@ fn toast_row<S: 'static>(
     // coming forward mounts tucked behind the front, and the open list's
     // older rows slide out from behind the front.
     let insertion = if reduce {
-        Effect { opacity: 0.0, ..Effect::IDENTITY }
+        Effect {
+            opacity: 0.0,
+            ..Effect::IDENTITY
+        }
     } else if toast.fresh > 0 && depth == 0 {
-        Effect { opacity: 0.0, offset: Vec2::new(0.0, RISE * edge), ..Effect::IDENTITY }
+        Effect {
+            opacity: 0.0,
+            offset: Vec2::new(0.0, RISE * edge),
+            ..Effect::IDENTITY
+        }
     } else if depth == 0 {
         Effect {
             opacity: 0.0,
@@ -1157,11 +1250,22 @@ fn toast_row<S: 'static>(
     // case it folds back tucked (the front stepping aside for a newer one)
     // or back behind the front (a row of the open list closing).
     let removal = if reduce {
-        Effect { opacity: 0.0, ..Effect::IDENTITY }
+        Effect {
+            opacity: 0.0,
+            ..Effect::IDENTITY
+        }
     } else if let Some(flung) = toast.flung {
-        Effect { opacity: 0.0, offset: Vec2::new(flung[0], flung[1]), ..Effect::IDENTITY }
+        Effect {
+            opacity: 0.0,
+            offset: Vec2::new(flung[0], flung[1]),
+            ..Effect::IDENTITY
+        }
     } else if toast.leaving {
-        Effect { opacity: 0.0, offset: Vec2::new(0.0, RISE * edge), ..Effect::IDENTITY }
+        Effect {
+            opacity: 0.0,
+            offset: Vec2::new(0.0, RISE * edge),
+            ..Effect::IDENTITY
+        }
     } else if depth == 0 {
         Effect {
             opacity: 0.0,
@@ -1226,8 +1330,12 @@ fn toast_row<S: 'static>(
                         [0.0, if dy < 0.0 { -1.0 } else { 1.0 }]
                     };
                     let distance = if along { dx.abs() } else { dy.abs() };
-                    let speed =
-                        (if along { drag.velocity[0] } else { drag.velocity[1] }).abs();
+                    let speed = (if along {
+                        drag.velocity[0]
+                    } else {
+                        drag.velocity[1]
+                    })
+                    .abs();
                     if swipe.allows(direction)
                         && (distance >= SWIPE_DISTANCE || speed >= SWIPE_SPEED)
                     {
@@ -1290,7 +1398,7 @@ fn toast_row<S: 'static>(
         wrapper = wrapper.child(ghost);
     }
 
-    wrapper.child(pill(&key, &toast, rich, &cfg, &on_dismiss, &on_action, t))
+    wrapper.child(pill(&key, &toast, rich, &cfg, on_dismiss, on_action, t))
 }
 
 /// One toast's pill (beUI's `ToastBody`): a 36 pt pill, or a small card when
@@ -1301,12 +1409,14 @@ fn pill<S: 'static>(
     toast: &Toast,
     rich: bool,
     cfg: &ToastStack,
-    on_dismiss: &Rc<dyn Fn(&mut S, &str)>,
-    on_action: &Rc<dyn Fn(&mut S, ToastPress)>,
+    on_dismiss: &OnDismiss<S>,
+    on_action: &OnAction<S>,
     t: &BeuiTheme,
 ) -> El {
     if let Some(custom) = &toast.custom {
-        return el().key(format!("{key}.body.{}", toast.id)).child(custom.clone());
+        return el()
+            .key(format!("{key}.body.{}", toast.id))
+            .child(custom.clone());
     }
 
     let card = toast.description.is_some();
@@ -1322,8 +1432,7 @@ fn pill<S: 'static>(
         let pose = Transition::offset(0.0, SWAP_TRAVEL)
             .combined(Transition::blur(SWAP_BLUR))
             .combined(Transition::opacity());
-        el()
-            .key(slot_key)
+        el().key(slot_key)
             .child_exit(pose)
             .child_exit_motion(SWAP)
             .child(child.transition(pose).transition_motion(SWAP, SWAP))
@@ -1333,12 +1442,14 @@ fn pill<S: 'static>(
     let icon_slot = if has_icon {
         let glyph = status_icon(toast.status, t);
         Some(
-            el()
-                .key(format!("{key}.icon.{}", toast.id))
+            el().key(format!("{key}.icon.{}", toast.id))
                 .size(ICON, ICON)
                 .shrink_by(0.0)
                 .center_y()
-                .child(swap(format!("{key}.icon.swap.{}", toast.status.status_key()), glyph)),
+                .child(swap(
+                    format!("{key}.icon.swap.{}", toast.status.status_key()),
+                    glyph,
+                )),
         )
     } else {
         None
@@ -1346,7 +1457,11 @@ fn pill<S: 'static>(
 
     // The title (one line, truncates) and the description (two lines).
     let title = swap(
-        format!("{key}.title.swap.{}-{}", toast.status.status_key(), toast.title),
+        format!(
+            "{key}.title.swap.{}-{}",
+            toast.status.status_key(),
+            toast.title
+        ),
         text(toast.title.clone())
             .key(format!("{key}.title.text.{}", toast.id))
             .font(TITLE)
@@ -1373,8 +1488,7 @@ fn pill<S: 'static>(
         let on_action = on_action.clone();
         let on_dismiss = on_dismiss.clone();
         actions = actions.child(
-            el()
-                .key(format!("{key}.cancel.{}", toast.id))
+            el().key(format!("{key}.cancel.{}", toast.id))
                 .role("button")
                 .label(cancel.label.clone())
                 .font(BUTTON_FONT)
@@ -1385,10 +1499,20 @@ fn pill<S: 'static>(
                 .center_y()
                 .hover_fill(t.hover)
                 .on_press(move |s: &mut S| {
-                    on_action(s, ToastPress { id: id_cancel.clone(), cancel: true });
+                    on_action(
+                        s,
+                        ToastPress {
+                            id: id_cancel.clone(),
+                            cancel: true,
+                        },
+                    );
                     on_dismiss(s, &id_cancel);
                 })
-                .child(text(cancel.label.clone()).font(BUTTON_FONT).color(t.text_secondary)),
+                .child(
+                    text(cancel.label.clone())
+                        .font(BUTTON_FONT)
+                        .color(t.text_secondary),
+                ),
         );
     }
     if let Some(action) = &toast.action {
@@ -1398,8 +1522,7 @@ fn pill<S: 'static>(
         let on_action = on_action.clone();
         let on_dismiss = on_dismiss.clone();
         actions = actions.child(
-            el()
-                .key(format!("{key}.action.{}", toast.id))
+            el().key(format!("{key}.action.{}", toast.id))
                 .role("button")
                 .label(action.label.clone())
                 .font(BUTTON_FONT)
@@ -1411,7 +1534,13 @@ fn pill<S: 'static>(
                 .fill(t.accent.alpha(0.10))
                 .hover_fill(t.accent.alpha(0.15))
                 .on_press(move |s: &mut S| {
-                    on_action(s, ToastPress { id: id_action.clone(), cancel: false });
+                    on_action(
+                        s,
+                        ToastPress {
+                            id: id_action.clone(),
+                            cancel: false,
+                        },
+                    );
                     if !keeps_open && dismissible {
                         on_dismiss(s, &id_action);
                     }
@@ -1423,8 +1552,7 @@ fn pill<S: 'static>(
         let id_close = id.clone();
         let on_dismiss = on_dismiss.clone();
         let arm = |key: &'static str, x: f32, y: f32, rad: f32| {
-            el()
-                .key(key)
+            el().key(key)
                 .absolute(x, y)
                 .size(9.7, STROKE)
                 .radius(0.8)
@@ -1432,8 +1560,7 @@ fn pill<S: 'static>(
                 .rotate(rad)
         };
         actions = actions.child(
-            el()
-                .key(format!("{key}.close.{}", toast.id))
+            el().key(format!("{key}.close.{}", toast.id))
                 .role("button")
                 .label("Dismiss toast")
                 .size(ACTION_H, ACTION_H)
@@ -1442,8 +1569,7 @@ fn pill<S: 'static>(
                 .hover_fill(t.hover)
                 .on_press(move |s: &mut S| on_dismiss(s, &id_close))
                 .child(
-                    el()
-                        .key(format!("{key}.close-x.{}", toast.id))
+                    el().key(format!("{key}.close-x.{}", toast.id))
                         .size(CLOSE_X, CLOSE_X)
                         .child(arm("toast-x-a", 2.15, 6.2, std::f32::consts::FRAC_PI_4))
                         .child(arm("toast-x-b", 2.15, 6.2, -std::f32::consts::FRAC_PI_4)),
@@ -1485,7 +1611,11 @@ fn pill<S: 'static>(
         if let Some(description) = &toast.description {
             content = content.child(
                 swap(
-                    format!("{key}.desc.swap.{}-{}", toast.status.status_key(), description),
+                    format!(
+                        "{key}.desc.swap.{}-{}",
+                        toast.status.status_key(),
+                        description
+                    ),
                     text(description.clone())
                         .key(format!("{key}.desc.{}", toast.id))
                         .font(BODY)
@@ -1593,20 +1723,17 @@ fn status_icon(status: ToastStatus, t: &BeuiTheme) -> El {
     match status {
         ToastStatus::Success => {
             // lucide CheckCircle2 filled: a disc with the check cut out.
-            el()
-                .key("toast-icon-success")
+            el().key("toast-icon-success")
                 .size(ICON, ICON)
                 .child(
-                    el()
-                        .key("toast-icon-ring")
+                    el().key("toast-icon-ring")
                         .absolute(0.0, 0.0)
                         .size(ICON, ICON)
                         .radius(ICON / 2.0)
                         .fill(t.success),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-check-short")
+                    el().key("toast-icon-check-short")
                         .absolute(3.7, 8.85)
                         .size(3.2, STROKE)
                         .radius(0.8)
@@ -1614,8 +1741,7 @@ fn status_icon(status: ToastStatus, t: &BeuiTheme) -> El {
                         .rotate(std::f32::consts::FRAC_PI_4),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-check-long")
+                    el().key("toast-icon-check-long")
                         .absolute(5.3, 7.35)
                         .size(7.4, STROKE)
                         .radius(0.8)
@@ -1625,28 +1751,24 @@ fn status_icon(status: ToastStatus, t: &BeuiTheme) -> El {
         }
         ToastStatus::Error => {
             // lucide XCircle filled: a disc with an exclamation cut out.
-            el()
-                .key("toast-icon-error")
+            el().key("toast-icon-error")
                 .size(ICON, ICON)
                 .child(
-                    el()
-                        .key("toast-icon-ring")
+                    el().key("toast-icon-ring")
                         .absolute(0.0, 0.0)
                         .size(ICON, ICON)
                         .radius(ICON / 2.0)
                         .fill(t.danger),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-bang")
+                    el().key("toast-icon-bang")
                         .absolute(7.2, 4.6)
                         .size(STROKE, 4.0)
                         .radius(0.8)
                         .fill(mark),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-bang-dot")
+                    el().key("toast-icon-bang-dot")
                         .absolute(7.1, 10.3)
                         .size(1.8, 1.8)
                         .radius(0.9)
@@ -1668,16 +1790,14 @@ fn status_icon(status: ToastStatus, t: &BeuiTheme) -> El {
                 .key("toast-icon-warning")
                 .size(ICON, ICON)
                 .child(
-                    el()
-                        .key("toast-icon-bang")
+                    el().key("toast-icon-bang")
                         .absolute(7.2, 5.6)
                         .size(STROKE, 3.4)
                         .radius(0.8)
                         .fill(mark),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-bang-dot")
+                    el().key("toast-icon-bang-dot")
                         .absolute(7.1, 10.4)
                         .size(1.8, 1.8)
                         .radius(0.9)
@@ -1686,8 +1806,7 @@ fn status_icon(status: ToastStatus, t: &BeuiTheme) -> El {
             for i in 0..8 {
                 let (x, y, width) = scan(i);
                 shell = shell.child(
-                    el()
-                        .key(format!("toast-icon-scan-{i}"))
+                    el().key(format!("toast-icon-scan-{i}"))
                         .absolute(x, y)
                         .size(width, 1.45)
                         .radius(0.72)
@@ -1698,28 +1817,24 @@ fn status_icon(status: ToastStatus, t: &BeuiTheme) -> El {
         }
         ToastStatus::Info => {
             // lucide Info filled: a disc with a dot-and-stem cut out.
-            el()
-                .key("toast-icon-info")
+            el().key("toast-icon-info")
                 .size(ICON, ICON)
                 .child(
-                    el()
-                        .key("toast-icon-ring")
+                    el().key("toast-icon-ring")
                         .absolute(0.0, 0.0)
                         .size(ICON, ICON)
                         .radius(ICON / 2.0)
                         .fill(t.accent),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-dot")
+                    el().key("toast-icon-dot")
                         .absolute(7.1, 4.0)
                         .size(1.8, 1.8)
                         .radius(0.9)
                         .fill(mark),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-stem")
+                    el().key("toast-icon-stem")
                         .absolute(7.2, 7.4)
                         .size(STROKE, 3.8)
                         .radius(0.8)
@@ -1732,20 +1847,17 @@ fn status_icon(status: ToastStatus, t: &BeuiTheme) -> El {
             let ring = 12.4;
             let r = (ring - 1.8) / 2.0;
             let circumference = core::f32::consts::TAU * r;
-            el()
-                .key("toast-icon-loading")
+            el().key("toast-icon-loading")
                 .size(ICON, ICON)
                 .child(
-                    el()
-                        .key("toast-icon-track")
+                    el().key("toast-icon-track")
                         .absolute(1.8, 1.8)
                         .size(ring, ring)
                         .radius(ring / 2.0)
                         .border(1.8, t.text.alpha(0.15)),
                 )
                 .child(
-                    el()
-                        .key("toast-icon-arc")
+                    el().key("toast-icon-arc")
                         .absolute(1.8, 1.8)
                         .size(ring, ring)
                         .radius(ring / 2.0)
@@ -1795,14 +1907,24 @@ mod tests {
     }
 
     fn runtime(state: S) -> Runtime<S> {
-        let mut rt = Runtime::new(state, view, (420.0, 320.0), Env { system_dark: false, scale: 2.0 });
+        let mut rt = Runtime::new(
+            state,
+            view,
+            (420.0, 320.0),
+            Env {
+                system_dark: false,
+                scale: 2.0,
+            },
+        );
         rt.poll = Some(poll);
         rt.frame(0.0);
         rt
     }
 
     fn listed(rt: &Runtime<S>, key: &str) -> Option<rune::ElementInfo> {
-        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key))
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
     }
 
     fn info(rt: &Runtime<S>, key: &str) -> rune::ElementInfo {
@@ -1843,9 +1965,16 @@ mod tests {
         // The description turns the pill into a small card (beUI's
         // `toastShape`), tinted in the status color when rich colors are on.
         let card = info(&rt, "toasts.body.card");
-        assert!((card.radius - CARD_RADIUS).abs() < 0.01, "rounded-2xl: {}", card.radius);
+        assert!(
+            (card.radius - CARD_RADIUS).abs() < 0.01,
+            "rounded-2xl: {}",
+            card.radius
+        );
         let mixed = t.bg.mix(t.success, 0.12);
-        assert_eq!(card.fill, mixed, "rich colors mix 12% success into the page colour");
+        assert_eq!(
+            card.fill, mixed,
+            "rich colors mix 12% success into the page colour"
+        );
         assert_eq!(
             card.border_color,
             Some(t.success.alpha(0.30)),
@@ -1854,7 +1983,10 @@ mod tests {
 
         // The success glyph is a filled disc with the check cut out in the
         // toast's own surface colour.
-        assert!(listed(&rt, "toasts.icon.swap.success").is_some(), "the icon mounts");
+        assert!(
+            listed(&rt, "toasts.icon.swap.success").is_some(),
+            "the icon mounts"
+        );
         assert!(
             listed(&rt, "toast-icon-success").is_some(),
             "the disc is drawn in the status color"
@@ -1864,7 +1996,7 @@ mod tests {
         assert_eq!(title.text.as_deref(), Some("Nudge scheduled"));
         let desc = listed(&rt, "toasts.desc.card");
         assert!(
-            desc.map_or(false, |d| {
+            desc.is_some_and(|d| {
                 d.text.as_deref() == Some("Station Eleven gets a ping in 20 minutes.")
             }),
             "the description reads"
@@ -1873,7 +2005,11 @@ mod tests {
         // The action rides the accent at 10 %, the cancel stays quiet.
         let action = info(&rt, "toasts.action.card");
         assert_eq!(action.label.as_deref(), Some("Undo"));
-        assert_eq!(action.fill, t.accent.alpha(0.10), "the action pill is accent/10");
+        assert_eq!(
+            action.fill,
+            t.accent.alpha(0.10),
+            "the action pill is accent/10"
+        );
         let cancel = info(&rt, "toasts.cancel.card");
         assert_eq!(cancel.label.as_deref(), Some("Cancel"));
     }
@@ -1887,8 +2023,14 @@ mod tests {
         assert!((pill.rect[3] - PILL_H).abs() < 0.5, "h-9: {}", pill.rect[3]);
         assert!((pill.radius - PILL_H / 2.0).abs() < 0.01, "rounded-full");
         assert_eq!(pill.fill, theme(false).bg, "the surface is the page colour");
-        assert!(listed(&rt, "toasts.icon.plain").is_none(), "neutral shows no icon");
-        assert!(listed(&rt, "toasts.actions.plain").is_none(), "no trailing controls");
+        assert!(
+            listed(&rt, "toasts.icon.plain").is_none(),
+            "neutral shows no icon"
+        );
+        assert!(
+            listed(&rt, "toasts.actions.plain").is_none(),
+            "no trailing controls"
+        );
     }
 
     #[test]
@@ -1902,8 +2044,14 @@ mod tests {
 
         // Closed: only the newest row builds, with two ghost layers behind it
         // — lifted TUCK per level and shrunk SHRINK per level.
-        assert!(listed(&rt, "toasts.row.toast-3").is_some(), "the front toast mounts");
-        assert!(listed(&rt, "toasts.row.toast-2").is_none(), "older toasts stay behind");
+        assert!(
+            listed(&rt, "toasts.row.toast-3").is_some(),
+            "the front toast mounts"
+        );
+        assert!(
+            listed(&rt, "toasts.row.toast-2").is_none(),
+            "older toasts stay behind"
+        );
         let ghost1 = info(&rt, "toasts.ghost.toast-3.1");
         let ghost2 = info(&rt, "toasts.ghost.toast-3.2");
         let front = rect(&rt, "toasts.row.toast-3");
@@ -1914,7 +2062,10 @@ mod tests {
             g1[1],
             front[1] - TUCK
         );
-        assert!((ghost1.opacity - 1.0).abs() < 0.01, "layer 1 reads at full strength");
+        assert!(
+            (ghost1.opacity - 1.0).abs() < 0.01,
+            "layer 1 reads at full strength"
+        );
         assert!((ghost2.opacity - 0.6).abs() < 0.01, "layer 2 dims to 0.6");
         assert!(
             listed(&rt, "toasts.ghost.toast-3.3").is_none(),
@@ -1927,7 +2078,10 @@ mod tests {
         rt.state.toasts.set_opened(true);
         drive(&mut rt, 0.4);
         for id in ["toast-3", "toast-2", "toast-1"] {
-            assert!(listed(&rt, &format!("toasts.row.{id}")).is_some(), "{id} fans out");
+            assert!(
+                listed(&rt, &format!("toasts.row.{id}")).is_some(),
+                "{id} fans out"
+            );
         }
         let third = rect(&rt, "toasts.row.toast-3");
         let second = rect(&rt, "toasts.row.toast-2");
@@ -1950,13 +2104,26 @@ mod tests {
         // newcomer rises in from the edge.
         let leaving = listed(&rt, "toasts.row.toast-1").expect("the old front plays its exit");
         assert!(leaving.exiting, "it is listed while it folds back");
-        assert!(leaving.opacity < 1.0, "and fades as it folds: {}", leaving.opacity);
+        assert!(
+            leaving.opacity < 1.0,
+            "and fades as it folds: {}",
+            leaving.opacity
+        );
         for _ in 0..30 {
             rt.frame(1.0 / 60.0);
         }
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "it unmounts after the exit");
-        assert!(listed(&rt, "toasts.row.toast-2").is_some(), "the newcomer holds the front");
-        assert!(listed(&rt, "toasts.ghost.toast-2.1").is_some(), "a ghost appears behind it");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "it unmounts after the exit"
+        );
+        assert!(
+            listed(&rt, "toasts.row.toast-2").is_some(),
+            "the newcomer holds the front"
+        );
+        assert!(
+            listed(&rt, "toasts.ghost.toast-2.1").is_some(),
+            "a ghost appears behind it"
+        );
     }
 
     #[test]
@@ -1965,7 +2132,10 @@ mod tests {
         push(&mut rt, Toast::new("Link copied"));
 
         drive(&mut rt, 3.5);
-        assert!(listed(&rt, "toasts.row.toast-1").is_some(), "still showing at 3.5 s");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_some(),
+            "still showing at 3.5 s"
+        );
         drive(&mut rt, 1.0);
         assert!(listed(&rt, "toasts.row.toast-1").is_none(), "gone past 4 s");
         assert_eq!(
@@ -1973,40 +2143,67 @@ mod tests {
             vec!["toast-1".to_string()],
             "beUI's onAutoClose edge reports the id"
         );
-        assert!(rt.state.toasts.take_expired().is_empty(), "the edge is once per toast");
+        assert!(
+            rt.state.toasts.take_expired().is_empty(),
+            "the edge is once per toast"
+        );
 
         // Reading holds the countdown: six seconds open, the toast stays.
         push(&mut rt, Toast::new("Link copied"));
         rt.state.toasts.set_opened(true);
         drive(&mut rt, 6.0);
-        assert!(listed(&rt, "toasts.row.toast-2").is_some(), "the countdown holds while read");
+        assert!(
+            listed(&rt, "toasts.row.toast-2").is_some(),
+            "the countdown holds while read"
+        );
 
         // The 120 ms collapse grace still holds it right after the stack
         // closes, and the countdown runs again once the grace passes.
         rt.state.toasts.set_opened(false);
         drive(&mut rt, 0.05);
         drive(&mut rt, 4.2);
-        assert!(listed(&rt, "toasts.row.toast-2").is_none(), "it expires once unread");
+        assert!(
+            listed(&rt, "toasts.row.toast-2").is_none(),
+            "it expires once unread"
+        );
     }
 
     #[test]
     fn loading_never_times_out_and_a_settle_starts_a_fresh_countdown() {
         let mut rt = runtime(S::default());
-        push(&mut rt, Toast::new("Deploying…").status(ToastStatus::Loading));
-        assert!(listed(&rt, "toast-icon-loading").is_some(), "the spinner mounts");
+        push(
+            &mut rt,
+            Toast::new("Deploying…").status(ToastStatus::Loading),
+        );
+        assert!(
+            listed(&rt, "toast-icon-loading").is_some(),
+            "the spinner mounts"
+        );
 
         drive(&mut rt, 10.0);
-        assert!(listed(&rt, "toasts.row.toast-1").is_some(), "a loading toast never times out");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_some(),
+            "a loading toast never times out"
+        );
 
         rt.state.toasts.set_status("toast-1", ToastStatus::Success);
         rt.frame(1.0 / 60.0);
-        assert!(listed(&rt, "toast-icon-success").is_some(), "the settled glyph crossfades in");
+        assert!(
+            listed(&rt, "toast-icon-success").is_some(),
+            "the settled glyph crossfades in"
+        );
 
         // The settle starts a fresh full countdown, not the elapsed one.
         drive(&mut rt, 3.5);
-        assert!(listed(&rt, "toasts.row.toast-1").is_some(), "still showing at 3.5 s after settle");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_some(),
+            "still showing at 3.5 s after settle"
+        );
         drive(&mut rt, 1.0);
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "gone at the fresh 4 s mark");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "gone at the fresh 4 s mark"
+        );
     }
 
     #[test]
@@ -2020,9 +2217,15 @@ mod tests {
         rt.state.toasts.set_title("toast-1", "Uploading 50%");
         rt.frame(1.0 / 60.0);
         drive(&mut rt, 1.6);
-        assert!(listed(&rt, "toasts.row.toast-1").is_some(), "still showing: the update kept it");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_some(),
+            "still showing: the update kept it"
+        );
         drive(&mut rt, 1.2);
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "expired at the original 4 s");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "expired at the original 4 s"
+        );
 
         // A new duration restarts the whole timer.
         let mut rt = runtime(S::default());
@@ -2033,9 +2236,15 @@ mod tests {
             .push(Toast::new("Uploading 50%").id("toast-1").duration(8.0));
         rt.frame(1.0 / 60.0);
         drive(&mut rt, 6.0);
-        assert!(listed(&rt, "toasts.row.toast-1").is_some(), "the reset countdown still runs");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_some(),
+            "the reset countdown still runs"
+        );
         drive(&mut rt, 2.2);
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "and expires 8 s after the reset");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "and expires 8 s after the reset"
+        );
     }
 
     #[test]
@@ -2068,7 +2277,10 @@ mod tests {
         let leaving = listed(&rt, "toasts.row.toast-1").expect("the toast plays its exit");
         assert!(leaving.exiting, "it is listed while the fling plays");
         drive(&mut rt, 0.8);
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "and unmounts flung out");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "and unmounts flung out"
+        );
 
         // A swipe that stays under the thresholds keeps the toast.
         push(&mut rt, Toast::new("Link copied"));
@@ -2096,9 +2308,14 @@ mod tests {
     #[test]
     fn actions_close_or_keep_the_toast_and_cancel_always_closes() {
         let mut rt = runtime(S::default());
-        push(&mut rt, Toast::new("Deployed").action(ToastAction::new("Undo")));
+        push(
+            &mut rt,
+            Toast::new("Deployed").action(ToastAction::new("Undo")),
+        );
 
-        let (x, y) = rt.find("toasts.action.toast-1").expect("the action is pressable");
+        let (x, y) = rt
+            .find("toasts.action.toast-1")
+            .expect("the action is pressable");
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(1.0 / 60.0);
@@ -2108,19 +2325,31 @@ mod tests {
             "beUI's onClick(toast) reports the action"
         );
         drive(&mut rt, 0.8);
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "the action closed the toast");
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "the action closed the toast"
+        );
 
         // keeps_open is beUI's preventDefault: the press lands, the toast
         // stays.
-        push(&mut rt, Toast::new("Deployed").action(ToastAction::new("Undo").keeps_open(true)));
+        push(
+            &mut rt,
+            Toast::new("Deployed").action(ToastAction::new("Undo").keeps_open(true)),
+        );
         let (x, y) = rt.find("toasts.action.toast-2").unwrap();
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         drive(&mut rt, 0.4);
-        assert!(listed(&rt, "toasts.row.toast-2").is_some(), "the toast stays open");
+        assert!(
+            listed(&rt, "toasts.row.toast-2").is_some(),
+            "the toast stays open"
+        );
 
         // The cancel pill always closes.
-        push(&mut rt, Toast::new("Deployed").cancel(ToastAction::new("Cancel")));
+        push(
+            &mut rt,
+            Toast::new("Deployed").cancel(ToastAction::new("Cancel")),
+        );
         let (x, y) = rt.find("toasts.cancel.toast-3").unwrap();
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
@@ -2130,18 +2359,27 @@ mod tests {
             Some(&("toast-3".to_string(), true)),
             "the cancel press reports too"
         );
-        assert!(listed(&rt, "toasts.row.toast-3").is_none(), "and closes the toast");
+        assert!(
+            listed(&rt, "toasts.row.toast-3").is_none(),
+            "and closes the toast"
+        );
     }
 
     #[test]
     fn the_live_region_reads_every_toast_and_the_close_control_dismisses() {
         let mut rt = runtime(S::default());
-        push(&mut rt, Toast::new("Saved").description("All changes stored."));
+        push(
+            &mut rt,
+            Toast::new("Saved").description("All changes stored."),
+        );
         push(&mut rt, Toast::new("Link copied"));
 
         let live = info(&rt, "toasts.live.text");
         let text = live.text.unwrap_or_default();
-        assert!(text.contains("Link copied"), "the newest toast reads: {text}");
+        assert!(
+            text.contains("Link copied"),
+            "the newest toast reads: {text}"
+        );
         assert!(text.contains("Saved"), "the tucked toast reads too");
 
         // The close control is the stack's closeButton knob.
@@ -2154,8 +2392,14 @@ mod tests {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         drive(&mut rt, 0.8);
-        assert!(rt.state.dismissed.contains(&"toast-1".to_string()), "the close dismisses");
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "and the toast folds away");
+        assert!(
+            rt.state.dismissed.contains(&"toast-1".to_string()),
+            "the close dismisses"
+        );
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "and the toast folds away"
+        );
     }
 
     #[test]
@@ -2170,10 +2414,23 @@ mod tests {
 
         push(&mut rt, Toast::new("Third"));
         drive(&mut rt, 0.6);
-        assert!(listed(&rt, "toasts.row.toast-3").is_some(), "the newcomer holds the front");
-        assert!(listed(&rt, "toasts.row.toast-1").is_none(), "the oldest dropped off");
-        assert!(listed(&rt, "toasts.row.toast-2").is_none(), "the closed stack shows only the front");
-        assert_eq!(rt.state.toasts.toasts().len(), 2, "the store keeps the limit's worth");
+        assert!(
+            listed(&rt, "toasts.row.toast-3").is_some(),
+            "the newcomer holds the front"
+        );
+        assert!(
+            listed(&rt, "toasts.row.toast-1").is_none(),
+            "the oldest dropped off"
+        );
+        assert!(
+            listed(&rt, "toasts.row.toast-2").is_none(),
+            "the closed stack shows only the front"
+        );
+        assert_eq!(
+            rt.state.toasts.toasts().len(),
+            2,
+            "the store keeps the limit's worth"
+        );
     }
 
     #[test]
@@ -2186,14 +2443,14 @@ mod tests {
                 .fill(t.bg)
                 .child(toast_stack(
                     &s.toasts,
-                    ToastStack::new().key("toasts").position(ToastPosition::TopCenter),
+                    ToastStack::new()
+                        .key("toasts")
+                        .position(ToastPosition::TopCenter),
                     |s: &mut S, id| {
                         s.dismissed.push(id.to_string());
                         s.toasts.dismiss(id);
                     },
-                    |s: &mut S, press: ToastPress| {
-                        s.pressed.push((press.id.clone(), press.cancel))
-                    },
+                    |s: &mut S, press: ToastPress| s.pressed.push((press.id.clone(), press.cancel)),
                     &t,
                 ))
         }

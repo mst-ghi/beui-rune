@@ -149,6 +149,16 @@ pub fn colors(
     }
 }
 
+/// The label font per button size (beUI's `text-xs` / `text-sm` / `text-base`
+/// at font-medium).
+pub fn label_font(size: ButtonSize) -> TextStyle {
+    match size {
+        ButtonSize::Small => TextStyle::new(12.0, 500.0).lh(15.0),
+        ButtonSize::Medium => TextStyle::new(14.0, 500.0).lh(17.5),
+        ButtonSize::Large => TextStyle::new(16.0, 500.0).lh(20.0),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use rune::{Cx, Env, Runtime, col};
@@ -184,22 +194,44 @@ mod tests {
         };
         let mut rt = Runtime::new(S::default(), view, (320.0, 200.0), env);
         rt.frame(0.0);
+        let fill = |rt: &Runtime<S>| {
+            rt.elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some("button"))
+                .unwrap()
+                .effective_fill
+                .unwrap()
+        };
+        let t = crate::theme::theme(false);
+        let rest = fill(&rt);
+        assert_eq!(rest, t.accent, "at rest the pill wears the accent");
+
         let (x, y) = rt.find("button").unwrap();
         rt.pointer_down(x, y);
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+        let mid = fill(&rt);
+        assert_ne!(mid, rest, "the press fill starts travelling");
+        assert_ne!(
+            mid, t.accent_press,
+            "and has not reached the press step yet"
+        );
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert_eq!(
+            fill(&rt),
+            t.accent_press,
+            "the press fill lands on the press step"
+        );
+
         rt.pointer_up(x, y);
-        for _ in 0..6 {
+        rt.pointer_leave();
+        for _ in 0..90 {
             rt.frame(1.0 / 60.0);
         }
         assert_eq!(rt.state.clicks, 1, "one pointer press, one click");
-    }
-}
-
-/// The label font per button size (beUI's `text-xs` / `text-sm` / `text-base`
-/// at font-medium).
-pub fn label_font(size: ButtonSize) -> TextStyle {
-    match size {
-        ButtonSize::Small => TextStyle::new(12.0, 500.0).lh(15.0),
-        ButtonSize::Medium => TextStyle::new(14.0, 500.0).lh(17.5),
-        ButtonSize::Large => TextStyle::new(16.0, 500.0).lh(20.0),
+        assert_eq!(fill(&rt), t.accent, "and the fill springs back to rest");
     }
 }

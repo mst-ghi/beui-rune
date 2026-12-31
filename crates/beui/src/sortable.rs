@@ -85,6 +85,9 @@ use rune::{
 use crate::motion::SPRING_LAYOUT;
 use crate::theme::BeuiTheme;
 
+type OnMsg<S> = Rc<dyn Fn(&mut S, SortableMsg) + 'static>;
+type RowContent = Rc<dyn Fn(usize, &str) -> El + 'static>;
+
 // ── beUI's constants, verbatim ──────────────────────────────────────────────
 
 /// Space between rows (`space-y-2`).
@@ -132,8 +135,13 @@ const DEFAULT_UNDO: &str = "Undo reorder";
 
 /// Row and pill copy (`text-sm font-medium` rows are the caller's; the undo
 /// label is `text-xs`).
-const UNDO_FONT: TextStyle =
-    TextStyle { size: 12.0, weight: 400.0, line_height: 16.0, tracking: 0.0, ..type_::BODY };
+const UNDO_FONT: TextStyle = TextStyle {
+    size: 12.0,
+    weight: 400.0,
+    line_height: 16.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
 
 // ── the change messages ─────────────────────────────────────────────────────
 
@@ -293,8 +301,10 @@ impl SortableState {
     /// (beUI throws on duplicates; here duplicates silently break the
     /// shuffle's bookkeeping, so keep them unique).
     pub fn new(ids: Vec<String>) -> SortableState {
-        let mut shared = SortableShared::default();
-        shared.ids_mirror = ids.clone();
+        let shared = SortableShared {
+            ids_mirror: ids.clone(),
+            ..Default::default()
+        };
         SortableState {
             ids,
             previous: None,
@@ -353,10 +363,7 @@ impl SortableState {
             seen.dedup();
             seen.len() == next.len()
         };
-        if !unique
-            || next.len() != self.ids.len()
-            || next.iter().any(|id| !self.ids.contains(id))
-        {
+        if !unique || next.len() != self.ids.len() || next.iter().any(|id| !self.ids.contains(id)) {
             return false;
         }
         self.ids = next;
@@ -475,8 +482,11 @@ impl SortableState {
     /// beUI's `t("moved", { item, position, total })`.
     fn format_moved(&self, id: &str, at: usize) -> String {
         let shared = self.lock();
-        let label =
-            shared.labels.get(id).cloned().unwrap_or_else(|| id.to_string());
+        let label = shared
+            .labels
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| id.to_string());
         fill(&shared.moved_tpl, &label, at, self.ids.len())
     }
 
@@ -678,8 +688,8 @@ pub fn sortable_list<S: 'static>(
     t: &BeuiTheme,
 ) -> El {
     let key = cfg.key.clone();
-    let on_msg: Rc<dyn Fn(&mut S, SortableMsg)> = Rc::new(on_msg);
-    let content: Rc<dyn Fn(usize, &str) -> El> = Rc::new(row);
+    let on_msg: OnMsg<S> = Rc::new(on_msg);
+    let content: RowContent = Rc::new(row);
     let reduce = cfg.reduce_motion;
 
     // Publish the build-time reads the drag handlers need: the current
@@ -710,10 +720,7 @@ pub fn sortable_list<S: 'static>(
         .key(format!("{key}.instructions"))
         .size(0.0, 0.0)
         .opacity(0.0)
-        .child(
-            text(cfg.instructions.clone())
-                .key(format!("{key}.instructions.text")),
-        );
+        .child(text(cfg.instructions.clone()).key(format!("{key}.instructions.text")));
 
     // beUI's SortableListGroup: the ordered rows, one gap-8 column, keyed by
     // id so a reorder is a keyed move the staying rows glide through.
@@ -724,20 +731,27 @@ pub fn sortable_list<S: 'static>(
         .role("group")
         .label(cfg.label.clone());
     for (index, id) in state.ids.iter().enumerate() {
-        group = group.child(sortable_row(
-            state, &cfg, id, index, &on_msg, &content, t,
-        ));
+        group = group.child(sortable_row(state, &cfg, id, index, &on_msg, &content, t));
     }
 
     // beUI's SortableListUndo, `mt-4` under the group.
-    let mut root = col().key(key.clone()).w(cfg.width).child(instructions).child(group);
+    let mut root = col()
+        .key(key.clone())
+        .w(cfg.width)
+        .child(instructions)
+        .child(group);
     if cfg.show_undo {
         let on_undo = Rc::clone(&on_msg);
         root = root.child(
             col()
                 .key(format!("{key}.undo-row"))
                 .pt(UNDO_MT)
-                .child(sortable_undo(state, &cfg, move |s: &mut S, msg| on_undo(s, msg), t)),
+                .child(sortable_undo(
+                    state,
+                    &cfg,
+                    move |s: &mut S, msg| on_undo(s, msg),
+                    t,
+                )),
         );
     }
 
@@ -810,8 +824,8 @@ fn sortable_row<S: 'static>(
     cfg: &SortableList,
     id: &str,
     index: usize,
-    on_msg: &Rc<dyn Fn(&mut S, SortableMsg)>,
-    content: &Rc<dyn Fn(usize, &str) -> El>,
+    on_msg: &OnMsg<S>,
+    content: &RowContent,
     t: &BeuiTheme,
 ) -> El {
     let key = cfg.key.clone();
@@ -821,9 +835,7 @@ fn sortable_row<S: 'static>(
     let disabled = state.disabled;
     let reduce = cfg.reduce_motion;
     let dragging = state.drag_id.as_deref() == Some(id);
-    let label = state
-        .label_of(id)
-        .unwrap_or_else(|| id_string.clone());
+    let label = state.label_of(id).unwrap_or_else(|| id_string.clone());
 
     let follow_live = state.follow_live(id);
     let scale_live = state.scale_live(id);
@@ -848,7 +860,11 @@ fn sortable_row<S: 'static>(
         .radius(ROW_RADIUS)
         .border(1.0, t.card_border)
         .fill(t.bg)
-        .motion(if dragging || reduce { Spring::NONE } else { SPRING_LAYOUT })
+        .motion(if dragging || reduce {
+            Spring::NONE
+        } else {
+            SPRING_LAYOUT
+        })
         .live_offset(follow_live.smooth(FOLLOW))
         .live_scale(&scale_live)
         .on_layout_any(move |rect, tx: &mut Tx| {
@@ -904,9 +920,7 @@ fn sortable_row<S: 'static>(
                     }
                     // beUI's beginDrag: snapshot the order, arm the session,
                     // lift the row.
-                    let Some(start) =
-                        shared.ids_mirror.iter().position(|x| x == &drag_id)
-                    else {
+                    let Some(start) = shared.ids_mirror.iter().position(|x| x == &drag_id) else {
                         return;
                     };
                     shared.drag = Some(DragRun {
@@ -923,19 +937,19 @@ fn sortable_row<S: 'static>(
                         live.set([0.0, 0.0]);
                     }
                     drop(shared);
-                    on_arm(s, SortableMsg::DragStart { id: drag_id.clone() });
+                    on_arm(
+                        s,
+                        SortableMsg::DragStart {
+                            id: drag_id.clone(),
+                        },
+                    );
                 }
                 Phase::Move => {
                     let mut order: Option<Vec<String>> = None;
                     let follow_y;
                     {
-                        let mut shared =
-                            cell.lock().unwrap_or_else(PoisonError::into_inner);
-                        if !shared
-                            .drag
-                            .as_ref()
-                            .is_some_and(|run| run.id == drag_id)
-                        {
+                        let mut shared = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                        if !shared.drag.as_ref().is_some_and(|run| run.id == drag_id) {
                             return;
                         }
                         // Pull the session out so the swap math can read the
@@ -992,10 +1006,8 @@ fn sortable_row<S: 'static>(
                 }
                 Phase::Up => {
                     let msg = {
-                        let mut shared =
-                            cell.lock().unwrap_or_else(PoisonError::into_inner);
-                        if !shared.drag.as_ref().is_some_and(|run| run.id == drag_id)
-                        {
+                        let mut shared = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                        if !shared.drag.as_ref().is_some_and(|run| run.id == drag_id) {
                             return;
                         }
                         let run = shared.drag.take().unwrap();
@@ -1038,10 +1050,7 @@ fn sortable_row<S: 'static>(
         let key_id = id_string.clone();
         let on_key_msg = Rc::clone(on_msg);
         handle = handle.on_key(move |s: &mut S, ev: &rune::KeyEvent, _tx: &mut Tx| {
-            let unavailable = cell
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .disabled;
+            let unavailable = cell.lock().unwrap_or_else(PoisonError::into_inner).disabled;
             if unavailable || ev.mods != Mods::NONE {
                 return false;
             }
@@ -1054,7 +1063,10 @@ fn sortable_row<S: 'static>(
             };
             on_key_msg(
                 s,
-                SortableMsg::KeyMove { id: key_id.clone(), dir },
+                SortableMsg::KeyMove {
+                    id: key_id.clone(),
+                    dir,
+                },
             );
             true
         });
@@ -1076,20 +1088,18 @@ fn sortable_row<S: 'static>(
 /// The handle's grip dots — lucide `GripVertical`'s two columns of three.
 fn grip(t: &BeuiTheme) -> El {
     let dot = |n: &str| {
-        el()
-            .key(format!("grip.{n}"))
+        el().key(format!("grip.{n}"))
             .size(GRIP_DOT, GRIP_DOT)
             .radius(GRIP_DOT / 2.0)
             .fill(t.text_secondary)
     };
     let column = |side: &str| {
-        let c = col()
+        col()
             .key(format!("grip.{side}"))
             .gap(3.0)
             .child(dot(&format!("{side}.1")))
             .child(dot(&format!("{side}.2")))
-            .child(dot(&format!("{side}.3")));
-        c
+            .child(dot(&format!("{side}.3")))
     };
     row()
         .key("grip")
@@ -1103,8 +1113,7 @@ fn grip(t: &BeuiTheme) -> El {
 /// (the arc becomes a square hook at this size).
 fn undo_glyph(t: &BeuiTheme) -> El {
     let bar = |n: &str, x: f32, y: f32, len: f32, rot: f32| {
-        el()
-            .key(format!("undo.{n}"))
+        el().key(format!("undo.{n}"))
             .absolute(x - len / 2.0, y - STROKE / 2.0)
             .size(len, STROKE)
             .radius(STROKE / 2.0)
@@ -1113,8 +1122,7 @@ fn undo_glyph(t: &BeuiTheme) -> El {
     };
     // lucide's 24 box scaled to 13: the vertex sits at (2.2, 4.9), the arms
     // run 3.8 pt at ±45°, the top run 5.7 pt, the hook drops 5.6 pt.
-    el()
-        .key("undo-glyph")
+    el().key("undo-glyph")
         .size(UNDO_ICON, UNDO_ICON)
         .child(bar("head-up", 3.5, 3.5, 3.8, -std::f32::consts::FRAC_PI_4))
         .child(bar("head-down", 3.5, 6.2, 3.8, std::f32::consts::FRAC_PI_4))
@@ -1133,17 +1141,44 @@ mod tests {
     /// beUI's preview tasks, verbatim.
     const TASKS: [(&str, &str, &str); 4] = [
         ("research", "Collect references", "Find the right direction"),
-        ("design", "Explore the visual system", "Type, color, and composition"),
-        ("build", "Build the first prototype", "Make the interaction tangible"),
-        ("ship", "Ship something useful", "Polish the details and release"),
+        (
+            "design",
+            "Explore the visual system",
+            "Type, color, and composition",
+        ),
+        (
+            "build",
+            "Build the first prototype",
+            "Make the interaction tangible",
+        ),
+        (
+            "ship",
+            "Ship something useful",
+            "Polish the details and release",
+        ),
     ];
 
-    const TITLE_FONT: TextStyle =
-        TextStyle { size: 14.0, weight: 500.0, line_height: 20.0, tracking: 0.0, ..type_::BODY };
-    const DETAIL_FONT: TextStyle =
-        TextStyle { size: 12.0, weight: 400.0, line_height: 16.0, tracking: 0.0, ..type_::BODY };
-    const IDX_FONT: TextStyle =
-        TextStyle { size: 11.0, weight: 400.0, line_height: 16.0, tracking: 0.0, ..type_::BODY };
+    const TITLE_FONT: TextStyle = TextStyle {
+        size: 14.0,
+        weight: 500.0,
+        line_height: 20.0,
+        tracking: 0.0,
+        ..type_::BODY
+    };
+    const DETAIL_FONT: TextStyle = TextStyle {
+        size: 12.0,
+        weight: 400.0,
+        line_height: 16.0,
+        tracking: 0.0,
+        ..type_::BODY
+    };
+    const IDX_FONT: TextStyle = TextStyle {
+        size: 11.0,
+        weight: 400.0,
+        line_height: 16.0,
+        tracking: 0.0,
+        ..type_::BODY
+    };
 
     #[derive(Default)]
     struct S {
@@ -1189,8 +1224,7 @@ mod tests {
             .gap(ROW_GAP)
             .items_center()
             .child(
-                el()
-                    .key(format!("demo.disc.{id}"))
+                el().key(format!("demo.disc.{id}"))
                     .size(40.0, 40.0)
                     .radius(20.0)
                     .fill(t.hover),
@@ -1203,7 +1237,10 @@ mod tests {
                     .shrink_by(0.0)
                     .min_w(0.0)
                     .child(
-                        text(title).key(format!("demo.title.{id}")).font(TITLE_FONT).color(t.text),
+                        text(title)
+                            .key(format!("demo.title.{id}"))
+                            .font(TITLE_FONT)
+                            .color(t.text),
                     )
                     .child(
                         text(detail)
@@ -1234,11 +1271,11 @@ mod tests {
 
     fn seeded() -> S {
         let mut s = S::default();
-        let mut state = SortableState::new(
-            TASKS.iter().map(|(id, _, _)| id.to_string()).collect(),
-        );
+        let state = SortableState::new(TASKS.iter().map(|(id, _, _)| id.to_string()).collect());
         state.set_labels(
-            TASKS.iter().map(|(id, title, _)| (id.to_string(), title.to_string())),
+            TASKS
+                .iter()
+                .map(|(id, title, _)| (id.to_string(), title.to_string())),
         );
         s.list = Some(state);
         s
@@ -1246,19 +1283,22 @@ mod tests {
 
     fn seeded_disabled() -> S {
         let mut s = S::default();
-        let mut state = SortableState::new(
-            TASKS.iter().map(|(id, _, _)| id.to_string()).collect(),
-        )
-        .disabled(true);
+        let state = SortableState::new(TASKS.iter().map(|(id, _, _)| id.to_string()).collect())
+            .disabled(true);
         state.set_labels(
-            TASKS.iter().map(|(id, title, _)| (id.to_string(), title.to_string())),
+            TASKS
+                .iter()
+                .map(|(id, title, _)| (id.to_string(), title.to_string())),
         );
         s.list = Some(state);
         s
     }
 
     fn env() -> Env {
-        Env { system_dark: false, scale: 2.0 }
+        Env {
+            system_dark: false,
+            scale: 2.0,
+        }
     }
 
     fn info(rt: &Runtime<S>, key: &str) -> rune::ElementInfo {
@@ -1282,15 +1322,27 @@ mod tests {
     }
 
     fn order(s: &S) -> Vec<&str> {
-        s.list.as_ref().unwrap().ids().iter().map(|id| id.as_str()).collect()
+        s.list
+            .as_ref()
+            .unwrap()
+            .ids()
+            .iter()
+            .map(|id| id.as_str())
+            .collect()
     }
 
     fn key(rt: &mut Runtime<S>, key: Key) {
-        rt.key(KeyEvent { key, mods: Mods::NONE });
+        rt.key(KeyEvent {
+            key,
+            mods: Mods::NONE,
+        });
     }
 
     fn focus_handle(rt: &mut Runtime<S>, id: &str) {
-        let label = format!("Reorder {}", TASKS.iter().find(|(key, _, _)| *key == id).unwrap().1);
+        let label = format!(
+            "Reorder {}",
+            TASKS.iter().find(|(key, _, _)| *key == id).unwrap().1
+        );
         rt.try_focus_by_role("button", &label)
             .expect("the handle focuses by its label");
     }
@@ -1436,7 +1488,12 @@ mod tests {
             "the finish announcement reads the new slot"
         );
         assert!(rt.state.log.iter().any(|entry| entry == "order"));
-        assert!(rt.state.log.iter().any(|entry| entry == "drag-end research"));
+        assert!(
+            rt.state
+                .log
+                .iter()
+                .any(|entry| entry == "drag-end research")
+        );
     }
 
     #[test]

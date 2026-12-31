@@ -236,11 +236,11 @@ mod tests {
     /// Frame width the tests pin.
     const W: f32 = 320.0;
     /// The three example ratios and the heights they make at 320 pt wide.
-    const R16x9: f32 = 16.0 / 9.0;
-    const H16x9: f32 = W / R16x9; // 180
-    const H1x1: f32 = W; // 320
-    const R9x16: f32 = 9.0 / 16.0;
-    const H9x16: f32 = W / R9x16; // 568.89
+    const R16X9: f32 = 16.0 / 9.0;
+    const H16X9: f32 = W / R16X9; // 180
+    const H1X1: f32 = W; // 320
+    const R9X16: f32 = 9.0 / 16.0;
+    const H9X16: f32 = W / R9X16; // 568.89
 
     /// A small 4:3 stand-in for the example photo (its ratio differs from
     /// every frame ratio, so the cover crop has work to do in each state).
@@ -275,11 +275,11 @@ mod tests {
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let t = theme(false);
         let ratio = if s.portrait {
-            R9x16
+            R9X16
         } else if s.square {
             1.0
         } else {
-            R16x9
+            R16X9
         };
         col().w_full().h_full().fill(t.bg).pt(20.0).child(
             col()
@@ -329,7 +329,7 @@ mod tests {
     /// The morph-off build of the same view.
     fn view_instant(s: &S, _: &mut Cx<S>) -> El {
         let t = theme(false);
-        let ratio = if s.square { 1.0 } else { R16x9 };
+        let ratio = if s.square { 1.0 } else { R16X9 };
         col().w_full().h_full().fill(t.bg).pt(20.0).child(
             col()
                 .w(W + 40.0)
@@ -372,7 +372,7 @@ mod tests {
     /// The content-layer build: a dot centred in the frame, no image.
     fn view_content_layer(s: &S, _: &mut Cx<S>) -> El {
         let t = theme(false);
-        let ratio = if s.square { 1.0 } else { R16x9 };
+        let ratio = if s.square { 1.0 } else { R16X9 };
         col().w_full().h_full().fill(t.bg).pt(20.0).child(
             col()
                 .w(W + 40.0)
@@ -434,7 +434,7 @@ mod tests {
         );
         assert_eq!(frame.label.as_deref(), Some(ALT));
         assert!(
-            (frame.rect[2] - W).abs() < 0.5 && (frame.rect[3] - H16x9).abs() < 0.5,
+            (frame.rect[2] - W).abs() < 0.5 && (frame.rect[3] - H16X9).abs() < 0.5,
             "320 / (16 / 9) = 180 tall: {:?}",
             frame.rect
         );
@@ -475,12 +475,12 @@ mod tests {
 
         let mid = rect(&rt, "aspect-frame")[3];
         assert!(
-            mid > H16x9 + 1.0 && mid < H1x1 - 1.0,
-            "expected a mid-morph height in ({H16x9}, {H1x1}), got {mid}"
+            mid > H16X9 + 1.0 && mid < H1X1 - 1.0,
+            "expected a mid-morph height in ({H16X9}, {H1X1}), got {mid}"
         );
         let seam_mid = rect(&rt, "below")[1];
         assert!(
-            seam_mid > seam_before + 1.0 && seam_mid < seam_before + (H1x1 - H16x9),
+            seam_mid > seam_before + 1.0 && seam_mid < seam_before + (H1X1 - H16X9),
             "the slab glides with the frame: {seam_before} → {seam_mid}"
         );
 
@@ -489,13 +489,13 @@ mod tests {
         }
         let frame = info(&rt, "aspect-frame");
         assert!(
-            (frame.rect[3] - H1x1).abs() < 0.5,
+            (frame.rect[3] - H1X1).abs() < 0.5,
             "settles square: {:?}",
             frame.rect
         );
         assert_eq!(frame.role, "img", "the name survives the morph");
         assert!(
-            (rect(&rt, "below")[1] - seam_before - (H1x1 - H16x9)).abs() < 0.5,
+            (rect(&rt, "below")[1] - seam_before - (H1X1 - H16X9)).abs() < 0.5,
             "the slab lands exactly one growth lower: {seam_before} → {:?}",
             rect(&rt, "below")
         );
@@ -520,13 +520,13 @@ mod tests {
         for _ in 0..4 {
             rt.frame(1.0 / 60.0);
         }
-        assert!((rect(&rt, "aspect-frame")[3] - H1x1).abs() < 0.5);
+        assert!((rect(&rt, "aspect-frame")[3] - H1X1).abs() < 0.5);
 
         press(&mut rt, "to-portrait");
         rt.frame(1.0 / 60.0);
         let mid = rect(&rt, "aspect-frame")[3];
         assert!(
-            mid > H1x1 + 1.0 && mid < H9x16 - 1.0,
+            mid > H1X1 + 1.0 && mid < H9X16 - 1.0,
             "growing toward portrait: {mid}"
         );
 
@@ -539,14 +539,14 @@ mod tests {
         }
         let reversed = rect(&rt, "aspect-frame")[3];
         assert!(
-            reversed > H1x1 + 1.0 && reversed < H9x16 - 1.0,
+            reversed > H1X1 + 1.0 && reversed < H9X16 - 1.0,
             "the reversal stays mid-flight: {mid} → {reversed}"
         );
         for _ in 0..40 {
             rt.frame(1.0 / 60.0);
         }
         assert!(
-            (rect(&rt, "aspect-frame")[3] - H1x1).abs() < 0.5,
+            (rect(&rt, "aspect-frame")[3] - H1X1).abs() < 0.5,
             "lands back at the square"
         );
     }
@@ -559,12 +559,12 @@ mod tests {
         };
         let mut rt = Runtime::new(S::default(), view_instant, (420.0, 560.0), env);
         rt.frame(0.0);
-        assert!((rect(&rt, "aspect-frame")[3] - H16x9).abs() < 0.5);
+        assert!((rect(&rt, "aspect-frame")[3] - H16X9).abs() < 0.5);
 
         press(&mut rt, "to-square");
         rt.frame(1.0 / 60.0);
         assert!(
-            (rect(&rt, "aspect-frame")[3] - H1x1).abs() < 0.5,
+            (rect(&rt, "aspect-frame")[3] - H1X1).abs() < 0.5,
             "beUI's animated=false — the new ratio applies at once: {:?}",
             rect(&rt, "aspect-frame")
         );
@@ -655,7 +655,7 @@ mod tests {
         let dot = rect(&rt, "dot");
         let cy = frame[1] + frame[3] / 2.0;
         assert!(
-            (frame[3] - H1x1).abs() < 0.5 && ((dot[1] + dot[3] / 2.0) - cy).abs() < 0.5,
+            (frame[3] - H1X1).abs() < 0.5 && ((dot[1] + dot[3] / 2.0) - cy).abs() < 0.5,
             "the dot still rides the frame's centre at 320 tall"
         );
     }

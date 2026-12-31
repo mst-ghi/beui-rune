@@ -155,7 +155,7 @@ impl Alert {
     }
 
     /// Adds an action row (buttons or links) under the content. Compose it
-    /// yourself from [`button`](crate::button) elements — the slot never nests
+    /// yourself from [`button`](crate::button()) elements — the slot never nests
     /// press targets of its own, like beUI's `AlertAction`.
     pub fn action(mut self, action: El) -> Alert {
         self.action = Some(action);
@@ -225,12 +225,7 @@ pub fn alert<S: 'static>(cfg: Alert, on_dismiss: impl Fn(&mut S) + 'static, t: &
         .key("alert-content")
         .gap(STACK_GAP)
         .grow(1.0)
-        .child(
-            text(cfg.title)
-                .key("alert-title")
-                .font(TITLE)
-                .color(tone),
-        );
+        .child(text(cfg.title).key("alert-title").font(TITLE).color(tone));
     if let Some(description) = cfg.description {
         content = content.child(
             text(description)
@@ -249,8 +244,7 @@ pub fn alert<S: 'static>(cfg: Alert, on_dismiss: impl Fn(&mut S) + 'static, t: &
         inner = inner.child(close_button::<S>(on_dismiss, t));
     }
 
-    el()
-        .key("alert")
+    el().key("alert")
         .role(role)
         .w_full()
         .py(PAD)
@@ -266,16 +260,14 @@ pub fn alert<S: 'static>(cfg: Alert, on_dismiss: impl Fn(&mut S) + 'static, t: &
 /// dip to 0.94), with the X rebuilt from two crossed bars.
 fn close_button<S: 'static>(on_dismiss: impl Fn(&mut S) + 'static, t: &BeuiTheme) -> El {
     let arm = |key: &'static str, rad: f32| {
-        el()
-            .key(key)
+        el().key(key)
             .absolute(3.5, 7.15)
             .size(9.0, 1.7)
             .radius(0.85)
             .fill(t.text_secondary)
             .rotate(rad)
     };
-    el()
-        .key("alert-close")
+    el().key("alert-close")
         .role("button")
         .label("Dismiss alert")
         .size(CLOSE, CLOSE)
@@ -285,8 +277,7 @@ fn close_button<S: 'static>(on_dismiss: impl Fn(&mut S) + 'static, t: &BeuiTheme
         .press_scale(0.94)
         .on_press(move |s: &mut S| on_dismiss(s))
         .child(
-            el()
-                .key("alert-close-x")
+            el().key("alert-close-x")
                 .size(ICON, ICON)
                 .child(arm("alert-close-arm-a", std::f32::consts::FRAC_PI_4))
                 .child(arm("alert-close-arm-b", -std::f32::consts::FRAC_PI_4)),
@@ -306,28 +297,24 @@ fn icon(variant: AlertVariant, tone: Color) -> El {
 
 /// lucide `Info`: a ring, a dot and a stem.
 fn info_icon(key: &'static str, tone: Color) -> El {
-    el()
-        .key(format!("{key}-{}", "info"))
+    el().key(format!("{key}-{}", "info"))
         .size(ICON, ICON)
         .child(
-            el()
-                .key("alert-icon-ring")
+            el().key("alert-icon-ring")
                 .absolute(0.0, 0.0)
                 .size(ICON, ICON)
                 .radius(ICON / 2.0)
                 .border(STROKE, tone),
         )
         .child(
-            el()
-                .key("alert-icon-dot")
+            el().key("alert-icon-dot")
                 .absolute(7.1, 3.9)
                 .size(1.8, 1.8)
                 .radius(0.9)
                 .fill(tone),
         )
         .child(
-            el()
-                .key("alert-icon-stem")
+            el().key("alert-icon-stem")
                 .absolute(7.1, 7.1)
                 .size(1.8, 5.0)
                 .radius(0.9)
@@ -337,20 +324,17 @@ fn info_icon(key: &'static str, tone: Color) -> El {
 
 /// lucide `CheckCircle2`: a ring with a check built from two rotated bars.
 fn check_icon(tone: Color) -> El {
-    el()
-        .key("alert-icon-success")
+    el().key("alert-icon-success")
         .size(ICON, ICON)
         .child(
-            el()
-                .key("alert-icon-ring")
+            el().key("alert-icon-ring")
                 .absolute(0.0, 0.0)
                 .size(ICON, ICON)
                 .radius(ICON / 2.0)
                 .border(STROKE, tone),
         )
         .child(
-            el()
-                .key("alert-icon-check-short")
+            el().key("alert-icon-check-short")
                 .absolute(3.7, 8.85)
                 .size(3.2, 1.7)
                 .radius(0.85)
@@ -358,8 +342,7 @@ fn check_icon(tone: Color) -> El {
                 .rotate(std::f32::consts::FRAC_PI_4),
         )
         .child(
-            el()
-                .key("alert-icon-check-long")
+            el().key("alert-icon-check-long")
                 .absolute(5.3, 7.35)
                 .size(7.4, 1.7)
                 .radius(0.85)
@@ -372,38 +355,38 @@ fn check_icon(tone: Color) -> El {
 fn triangle_icon(tone: Color) -> El {
     // Equilateral-ish shell: apex (8.0, 2.2), base (2.2, 13.6)–(13.8, 13.6).
     let side = |key: &'static str, x: f32, y: f32, rad: f32| {
-        el()
-            .key(key)
+        el().key(key)
             .absolute(x, y)
             .size(12.8, 1.6)
             .radius(0.8)
             .fill(tone)
             .rotate(rad)
     };
-    el()
-        .key("alert-icon-warning")
+    el().key("alert-icon-warning")
         .size(ICON, ICON)
-        .child(side("alert-icon-side-l", -1.3, 7.1, 116.95_f32.to_radians()))
+        .child(side(
+            "alert-icon-side-l",
+            -1.3,
+            7.1,
+            116.95_f32.to_radians(),
+        ))
         .child(side("alert-icon-side-r", 4.5, 7.1, 63.05_f32.to_radians()))
         .child(
-            el()
-                .key("alert-icon-side-b")
+            el().key("alert-icon-side-b")
                 .absolute(2.2, 12.8)
                 .size(11.6, 1.6)
                 .radius(0.8)
                 .fill(tone),
         )
         .child(
-            el()
-                .key("alert-icon-bang")
+            el().key("alert-icon-bang")
                 .absolute(7.15, 5.8)
                 .size(1.7, 4.4)
                 .radius(0.85)
                 .fill(tone),
         )
         .child(
-            el()
-                .key("alert-icon-bang-dot")
+            el().key("alert-icon-bang-dot")
                 .absolute(7.15, 10.9)
                 .size(1.7, 1.7)
                 .radius(0.85)
@@ -413,28 +396,24 @@ fn triangle_icon(tone: Color) -> El {
 
 /// lucide `AlertCircle`: a ring with an exclamation.
 fn exclaim_circle_icon(tone: Color) -> El {
-    el()
-        .key("alert-icon-destructive")
+    el().key("alert-icon-destructive")
         .size(ICON, ICON)
         .child(
-            el()
-                .key("alert-icon-ring")
+            el().key("alert-icon-ring")
                 .absolute(0.0, 0.0)
                 .size(ICON, ICON)
                 .radius(ICON / 2.0)
                 .border(STROKE, tone),
         )
         .child(
-            el()
-                .key("alert-icon-bang")
+            el().key("alert-icon-bang")
                 .absolute(7.1, 4.2)
                 .size(1.8, 4.6)
                 .radius(0.9)
                 .fill(tone),
         )
         .child(
-            el()
-                .key("alert-icon-bang-dot")
+            el().key("alert-icon-bang-dot")
                 .absolute(7.1, 10.0)
                 .size(1.8, 1.8)
                 .radius(0.9)
@@ -475,22 +454,15 @@ mod tests {
     /// The anatomy view: one info alert in a 360 pt-wide stack.
     fn view_anatomy(s: &S, _: &mut Cx<S>) -> El {
         let t = t();
-        col()
-            .w_full()
-            .h_full()
-            .center()
-            .fill(t.bg)
-            .child(
-                col().w(360.0).child(
-                    alert(
-                        Alert::new("A little heads up")
-                            .variant(s.variant)
-                            .description("Your changes are saved automatically as you work."),
-                        |_: &mut S| {},
-                        &t,
-                    ),
-                ),
-            )
+        col().w_full().h_full().center().fill(t.bg).child(
+            col().w(360.0).child(alert(
+                Alert::new("A little heads up")
+                    .variant(s.variant)
+                    .description("Your changes are saved automatically as you work."),
+                |_: &mut S| {},
+                &t,
+            )),
+        )
     }
 
     /// The dismiss view: the alert above a static slab, so the test can watch
@@ -508,8 +480,7 @@ mod tests {
             ));
         }
         stack.child(
-            el()
-                .key("below")
+            el().key("below")
                 .w_full()
                 .h(24.0)
                 .radius(6.0)
@@ -533,8 +504,7 @@ mod tests {
         }
         stack
             .child(
-                el()
-                    .key("mount")
+                el().key("mount")
                     .size(64.0, 24.0)
                     .radius(6.0)
                     .fill(t.card)
@@ -543,8 +513,7 @@ mod tests {
                     .on_press(|s: &mut S| s.mounted = true),
             )
             .child(
-                el()
-                    .key("cycle")
+                el().key("cycle")
                     .size(64.0, 24.0)
                     .radius(6.0)
                     .fill(t.card)
@@ -558,38 +527,41 @@ mod tests {
     /// control.
     fn view_warning(_: &S, _: &mut Cx<S>) -> El {
         let t = t();
-        col().w_full().h_full().center().fill(t.bg).child(
-            col()
-                .w(360.0)
-                .child(alert(Alert::new("Careful there").variant(AlertVariant::Warning), |_: &mut S| {}, &t)),
-        )
+        col()
+            .w_full()
+            .h_full()
+            .center()
+            .fill(t.bg)
+            .child(col().w(360.0).child(alert(
+                Alert::new("Careful there").variant(AlertVariant::Warning),
+                |_: &mut S| {},
+                &t,
+            )))
     }
 
     fn view_override(_: &S, _: &mut Cx<S>) -> El {
         let t = t();
         col().w_full().h_full().center().fill(t.bg).child(
-            col().w(360.0).child(
-                alert(
-                    Alert::new("Careful there")
-                        .variant(AlertVariant::Warning)
-                        .role("status"),
-                    |_: &mut S| {},
-                    &t,
-                ),
-            ),
+            col().w(360.0).child(alert(
+                Alert::new("Careful there")
+                    .variant(AlertVariant::Warning)
+                    .role("status"),
+                |_: &mut S| {},
+                &t,
+            )),
         )
     }
 
     fn view_no_close(s: &S, _: &mut Cx<S>) -> El {
         let t = t();
         col().w_full().h_full().center().fill(t.bg).child(
-            col().w(360.0).child(
-                alert(
-                    Alert::new("Quiet notice").variant(s.variant).close_button(false),
-                    |_: &mut S| {},
-                    &t,
-                ),
-            ),
+            col().w(360.0).child(alert(
+                Alert::new("Quiet notice")
+                    .variant(s.variant)
+                    .close_button(false),
+                |_: &mut S| {},
+                &t,
+            )),
         )
     }
 
@@ -622,10 +594,14 @@ mod tests {
         let t = t();
 
         let surface = listed(&rt, "alert").expect("the alert mounts");
-        assert_eq!(surface.role, "status", "info informs, it does not interrupt");
+        assert_eq!(
+            surface.role, "status",
+            "info informs, it does not interrupt"
+        );
         assert!((surface.radius - RADIUS).abs() < 0.01, "rounded-2xl");
         assert_eq!(
-            surface.fill, t.accent.alpha(0.05),
+            surface.fill,
+            t.accent.alpha(0.05),
             "info tints the surface with 5% accent"
         );
 
@@ -672,7 +648,9 @@ mod tests {
         let slab_y = rect(&rt, "below")[1];
         let alert_h = rect(&rt, "alert")[3];
 
-        let (x, y) = rt.find("alert-close").expect("the close control is pressable");
+        let (x, y) = rt
+            .find("alert-close")
+            .expect("the close control is pressable");
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         for _ in 0..2 {
@@ -680,8 +658,15 @@ mod tests {
         }
 
         let leaving = listed(&rt, "alert").expect("the surface plays its exit");
-        assert!(leaving.exiting, "the runtime keeps it listed while it folds");
-        assert!(leaving.opacity < 1.0, "it fades as it folds: {}", leaving.opacity);
+        assert!(
+            leaving.exiting,
+            "the runtime keeps it listed while it folds"
+        );
+        assert!(
+            leaving.opacity < 1.0,
+            "it fades as it folds: {}",
+            leaving.opacity
+        );
         let slab_mid = rect(&rt, "below")[1];
         assert!(
             slab_mid < slab_y,
@@ -743,7 +728,10 @@ mod tests {
             "the success icon rises in"
         );
         let outgoing = listed(&rt, "alert-icon-info").expect("the info icon plays its exit");
-        assert!(outgoing.exiting, "the old icon is still listed while it lifts");
+        assert!(
+            outgoing.exiting,
+            "the old icon is still listed while it lifts"
+        );
         assert!(outgoing.opacity < 1.0, "and it fades as it lifts");
         for _ in 0..20 {
             rt.frame(1.0 / 60.0);

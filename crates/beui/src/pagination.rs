@@ -13,6 +13,8 @@
 
 use std::rc::Rc;
 
+type OnSelect<S> = Rc<dyn Fn(&mut S, usize) + 'static>;
+
 use rune::tok::type_;
 use rune::{Color, Current, El, Spring, TextStyle, el, row, text};
 
@@ -98,7 +100,7 @@ pub fn pagination<S: 'static>(
         return el().key("pagination");
     }
     let sel = selected.min(n - 1);
-    let on_select: Rc<dyn Fn(&mut S, usize)> = Rc::new(on_select);
+    let on_select: OnSelect<S> = Rc::new(on_select);
     let mut bar = row()
         .key("pagination")
         .role("navigation")
@@ -140,7 +142,7 @@ fn page_pill<S: 'static>(
     label: String,
     current: bool,
     n: usize,
-    on_select: &Rc<dyn Fn(&mut S, usize)>,
+    on_select: &OnSelect<S>,
     spring: Spring,
     t: &BeuiTheme,
 ) -> El {
@@ -177,7 +179,11 @@ fn page_pill<S: 'static>(
         text(label)
             .key(format!("page-label-{i}"))
             .font(LABEL)
-            .color(if current { t.on_accent } else { t.text_secondary }),
+            .color(if current {
+                t.on_accent
+            } else {
+                t.text_secondary
+            }),
     )
 }
 
@@ -187,7 +193,7 @@ fn page_pill<S: 'static>(
 fn arrow<S: 'static>(
     key: &'static str,
     target: Option<usize>,
-    on_select: Rc<dyn Fn(&mut S, usize)>,
+    on_select: OnSelect<S>,
     t: &BeuiTheme,
 ) -> El {
     let prev = key == "prev";
@@ -205,11 +211,7 @@ fn arrow<S: 'static>(
     if let Some(to) = target {
         btn = btn
             .role("button")
-            .label(if prev {
-                "Previous page"
-            } else {
-                "Next page"
-            })
+            .label(if prev { "Previous page" } else { "Next page" })
             .hover_fill(t.hover)
             .on_press(move |s: &mut S| on_select(s, to));
     }
@@ -221,15 +223,9 @@ fn arrow<S: 'static>(
 fn chevron(key: &str, left: bool, color: Color) -> El {
     // An 8 × 12 box; each bar pivots about its own centre by ±45°.
     let (top, bot) = if left {
-        (
-            -std::f32::consts::FRAC_PI_4,
-            std::f32::consts::FRAC_PI_4,
-        )
+        (-std::f32::consts::FRAC_PI_4, std::f32::consts::FRAC_PI_4)
     } else {
-        (
-            std::f32::consts::FRAC_PI_4,
-            -std::f32::consts::FRAC_PI_4,
-        )
+        (std::f32::consts::FRAC_PI_4, -std::f32::consts::FRAC_PI_4)
     };
     let arm = |key: String, y: f32, rad: f32| {
         el().key(key)
@@ -348,15 +344,12 @@ mod tests {
         assert!(next[0] > x, "the next arrow trails the pages");
 
         let t = crate::theme::theme(false);
-        for i in 0..5 {
+        for (i, expected) in PAGES.iter().enumerate() {
             let page = info(&rt, &format!("page-{i}"));
-            assert_eq!(page.label.as_deref(), Some(PAGES[i]));
+            assert_eq!(page.label.as_deref(), Some(*expected));
             let label = info(&rt, &format!("page-label-{i}"));
             if i == 2 {
-                assert_ne!(
-                    page.role, "button",
-                    "the current page is not a button"
-                );
+                assert_ne!(page.role, "button", "the current page is not a button");
                 assert_eq!(
                     label.text_color,
                     Some(t.on_accent),
@@ -461,7 +454,8 @@ mod tests {
         rt.frame(0.0);
         assert_eq!(rt.state.page, 1, "next steps one page");
         assert_eq!(
-            info(&rt, "prev").role, "button",
+            info(&rt, "prev").role,
+            "button",
             "prev wakes up past the first page"
         );
 

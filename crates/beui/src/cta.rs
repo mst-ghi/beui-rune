@@ -1,6 +1,6 @@
 //! The beUI `Button` section's CTA variants (beui.dev's motion/button:
 //! StatefulButton and MetallicButton — the base Button is already ported as
-//! [`crate::button`]), ported from React + Motion to Rune element builders.
+//! [`crate::button()`]), ported from React + Motion to Rune element builders.
 //!
 //! **StatefulButton** — an idle → loading → success → error state machine.
 //! The label swaps with a per-letter cascade (the text.rs cascade idiom:
@@ -252,12 +252,8 @@ impl MetallicState {
         let shimmer_dx = shimmer_frac * 3.10 * width;
         any |= self.shimmer_offset.set([shimmer_dx, 0.0]);
         let shimmer_op = if self.shimmer_active
-            && !self.reduce_motion
-            && self.shimmer_t > 0.0
-            && self.shimmer_t < 1.0
+            && (self.shimmer_t >= 1.0 || (!self.reduce_motion && self.shimmer_t > 0.0))
         {
-            0.5f32
-        } else if self.shimmer_active && self.shimmer_t >= 1.0 {
             0.5f32
         } else {
             0.0f32
@@ -358,8 +354,7 @@ pub fn stateful_button<S: 'static>(
         easing: Easing::EASE_OUT,
     };
     let icon_shell = |icon_key: String| {
-        el()
-            .key(icon_key)
+        el().key(icon_key)
             .size(24.0, 24.0)
             .center()
             .clip_fade(0.0, 0.0, 0.0, 0.0)
@@ -611,7 +606,6 @@ mod tests {
     fn loading_swaps_to_spinner_and_disables() {
         let mut rt = runtime(S {
             cta_state: CtaState::Loading,
-            ..S::default()
         });
         rt.frame(1.0 / 60.0);
         let letter = info(&rt, "sbtn.cascade.loading.c.0");
@@ -632,7 +626,6 @@ mod tests {
     fn success_swaps_to_done_with_a_check() {
         let mut rt = runtime(S {
             cta_state: CtaState::Success,
-            ..S::default()
         });
         rt.frame(1.0 / 60.0);
         let letter = info(&rt, "sbtn.cascade.success.c.0");
@@ -650,7 +643,6 @@ mod tests {
     fn error_swaps_to_try_again() {
         let mut rt = runtime(S {
             cta_state: CtaState::Error,
-            ..S::default()
         });
         rt.frame(1.0 / 60.0);
         let letter = info(&rt, "sbtn.cascade.error.c.0");
@@ -701,7 +693,11 @@ mod tests {
             env,
         );
         danger.frame(0.0);
-        assert_eq!(info(&danger, "vbtn").fill, t.danger, "danger rides the danger fill");
+        assert_eq!(
+            info(&danger, "vbtn").fill,
+            t.danger,
+            "danger rides the danger fill"
+        );
     }
 
     #[test]

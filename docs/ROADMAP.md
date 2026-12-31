@@ -3,7 +3,7 @@
 Source collection: [beUI components](https://beui.dev/components) — React +
 React Native, Motion, Tailwind, copy-paste.
 Target: [Rune](https://github.com/anomalyco/rune) — Rust, GPU-rendered, pinned
-to `dev` in the root `Cargo.toml`.
+to rev `5829e585` in the root `Cargo.toml`.
 
 Tiers are ordered by the Rune capability each component leans on, so each tier
 unlocks the next whole group:

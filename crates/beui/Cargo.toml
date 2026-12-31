@@ -6,4 +6,4 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-rune = { workspace = true, default-features = true }
+rune = { workspace = true }

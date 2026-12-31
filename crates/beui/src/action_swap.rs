@@ -353,7 +353,7 @@ pub fn action_swap<S: 'static>(
 
     // The icon slot: 16 pt, clipped, keyed by value (beUI's ActionSwapIcon).
     if has_icon {
-        let icon = active.icon.clone().unwrap_or_else(|| el());
+        let icon = active.icon.clone().unwrap_or_else(el);
         let (icon_in, icon_exit) = match animation {
             // beUI's icon blur lands from 0.25 scale; cascade maps to roll.
             SwapAnimation::Blur => (

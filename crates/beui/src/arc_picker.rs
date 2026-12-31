@@ -78,6 +78,8 @@ use rune::{
 use crate::motion::{SPRING_GLIDE, SPRING_LAYOUT};
 use crate::theme::BeuiTheme;
 
+type OnChange<S> = Rc<dyn Fn(&mut S, String) + 'static>;
+
 // ── beUI's constants, verbatim ──────────────────────────────────────────────
 
 /// A flick coasts this many seconds past the release before the shared
@@ -100,11 +102,21 @@ const DEAD_ZONE: f32 = 6.0;
 /// The pointer stall that zeroes the coast (beUI's `> 100` ms).
 const STALL_SECS: f64 = 0.1;
 /// The labels' face (beUI's `text-2xl font-light`).
-const LABEL_FONT: TextStyle =
-    TextStyle { size: 24.0, weight: 300.0, line_height: 32.0, tracking: 0.0, ..type_::BODY };
+const LABEL_FONT: TextStyle = TextStyle {
+    size: 24.0,
+    weight: 300.0,
+    line_height: 32.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
 /// The empty state (beUI's `text-sm text-muted-foreground`).
-const EMPTY_FONT: TextStyle =
-    TextStyle { size: 14.0, weight: 400.0, line_height: 20.0, tracking: 0.0, ..type_::BODY };
+const EMPTY_FONT: TextStyle = TextStyle {
+    size: 14.0,
+    weight: 400.0,
+    line_height: 20.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
 
 /// beUI's message defaults (arc-picker.tsx `arcPickerMessages`).
 const DEFAULT_INSTRUCTIONS_HORIZONTAL: &str =
@@ -129,7 +141,11 @@ pub struct ArcPickerOption {
 impl ArcPickerOption {
     /// An enabled choice (beUI's `{ value, label }`).
     pub fn new(value: impl Into<String>, label: impl Into<String>) -> ArcPickerOption {
-        ArcPickerOption { value: value.into(), label: label.into(), disabled: false }
+        ArcPickerOption {
+            value: value.into(),
+            label: label.into(),
+            disabled: false,
+        }
     }
 
     /// Marks the choice unreachable (beUI's `disabled: true`).
@@ -310,7 +326,9 @@ impl Default for ArcPickerState {
 impl ArcPickerState {
     /// Lanes at rest: the float parked at 0, the brackets home and hidden.
     pub fn new() -> ArcPickerState {
-        ArcPickerState { shared: Arc::new(Mutex::new(ArcPickerShared::default())) }
+        ArcPickerState {
+            shared: Arc::new(Mutex::new(ArcPickerShared::default())),
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, ArcPickerShared> {
@@ -526,7 +544,7 @@ fn publish_detent<S: 'static>(
     shared: &mut ArcPickerShared,
     index: usize,
     s: &mut S,
-    on_change: &Rc<dyn Fn(&mut S, String)>,
+    on_change: &OnChange<S>,
 ) {
     let Some(row) = shared.rows.get(index) else {
         return;
@@ -544,11 +562,7 @@ fn publish_detent<S: 'static>(
 /// Walks the enabled detents the float crossed, in order (beUI's
 /// `position.on("change")` listener: a large frame delta notifies each
 /// enabled choice it passed).
-fn publish_crossed<S: 'static>(
-    shared: &mut ArcPickerShared,
-    s: &mut S,
-    on_change: &Rc<dyn Fn(&mut S, String)>,
-) {
+fn publish_crossed<S: 'static>(shared: &mut ArcPickerShared, s: &mut S, on_change: &OnChange<S>) {
     let next = nearest_enabled(shared, shared.position);
     if next < 0 {
         return;
@@ -575,7 +589,7 @@ fn select_at<S: 'static>(
     keyboard: bool,
     tx: &mut Tx,
     s: &mut S,
-    on_change: &Rc<dyn Fn(&mut S, String)>,
+    on_change: &OnChange<S>,
 ) {
     let Some(row) = shared.rows.get(index) else {
         return;
@@ -777,15 +791,23 @@ pub fn arc_picker<S: 'static>(
     let horizontal = cfg.side.horizontal();
     // beUI's guards: the radius floors at 120, the spacing at 32, the shown
     // count at 3 (floored), and the root's width collapses when empty.
-    let safe_radius = if cfg.radius.is_finite() { cfg.radius.max(120.0) } else { 280.0 };
-    let row_height = if cfg.item_height.is_finite() { cfg.item_height.max(32.0) } else { 48.0 };
+    let safe_radius = if cfg.radius.is_finite() {
+        cfg.radius.max(120.0)
+    } else {
+        280.0
+    };
+    let row_height = if cfg.item_height.is_finite() {
+        cfg.item_height.max(32.0)
+    } else {
+        48.0
+    };
     let count = if cfg.visible_count.is_finite() {
         cfg.visible_count.floor().max(3.0)
     } else {
         7.0
     };
     let width = cfg.width.max(1.0);
-    let on_change: Rc<dyn Fn(&mut S, String)> = Rc::new(on_change);
+    let on_change: OnChange<S> = Rc::new(on_change);
     let reduce = cfg.reduce_motion;
 
     // beUI's selected value: the caller's value when it rides an enabled
@@ -797,7 +819,10 @@ pub fn arc_picker<S: 'static>(
         .find(|option| option.value == cfg.value && !option.disabled)
         .map(|option| option.value.clone())
         .or_else(|| {
-            cfg.options.iter().find(|option| !option.disabled).map(|option| option.value.clone())
+            cfg.options
+                .iter()
+                .find(|option| !option.disabled)
+                .map(|option| option.value.clone())
         });
     let selected_index = selected
         .as_deref()
@@ -813,7 +838,10 @@ pub fn arc_picker<S: 'static>(
     shared.rows = cfg
         .options
         .iter()
-        .map(|option| ArcRow { value: option.value.clone(), disabled: option.disabled })
+        .map(|option| ArcRow {
+            value: option.value.clone(),
+            disabled: option.disabled,
+        })
         .collect();
     shared.side = cfg.side;
     shared.disabled = cfg.disabled;
@@ -824,16 +852,18 @@ pub fn arc_picker<S: 'static>(
     } else {
         row_height
     };
-    shared.curve_radius =
-        if horizontal { safe_radius.max(shared.spacing * 2.0) } else { safe_radius };
+    shared.curve_radius = if horizontal {
+        safe_radius.max(shared.spacing * 2.0)
+    } else {
+        safe_radius
+    };
     shared.shown_count = if horizontal {
         count.min((width / shared.spacing).max(1.0))
     } else {
         count
     };
     // Lanes for rows that left the list go with them.
-    let live_values: Vec<String> =
-        shared.rows.iter().map(|row| row.value.clone()).collect();
+    let live_values: Vec<String> = shared.rows.iter().map(|row| row.value.clone()).collect();
     shared
         .widths
         .retain(|value, _| live_values.iter().any(|live| live == value));
@@ -863,16 +893,19 @@ pub fn arc_picker<S: 'static>(
     } else {
         // beUI's `verticalInset`: room for the bracket glyphs, clamped into
         // the measured width — the 42 % fallback before labels measure.
-        BRACKET_SPACE.max((width * 0.42).min(width - label_width - BRACKET_SPACE).max(0.0))
+        BRACKET_SPACE.max(
+            (width * 0.42)
+                .min(width - label_width - BRACKET_SPACE)
+                .max(0.0),
+        )
     };
     let root_height = if horizontal {
         // beUI's `horizontalHeight`: the bowed labels' swing plus the rows
         // and the bracket room, ceiled.
         let swing = shared.curve_radius
             * (1.0
-                - (1.35f32
-                    .min(shared.shown_count * shared.spacing / (2.0 * shared.curve_radius)))
-                .cos());
+                - (1.35f32.min(shared.shown_count * shared.spacing / (2.0 * shared.curve_radius)))
+                    .cos());
         (row_height * 2.0).max(swing + row_height + 24.0).ceil()
     } else {
         count * row_height
@@ -893,9 +926,7 @@ pub fn arc_picker<S: 'static>(
         .key(format!("{key}.instructions"))
         .size(0.0, 0.0)
         .opacity(0.0)
-        .child(
-            text(instructions_text).key(format!("{key}.instructions.text")),
-        );
+        .child(text(instructions_text).key(format!("{key}.instructions.text")));
 
     let mut root = el()
         .key(key.clone())
@@ -914,7 +945,11 @@ pub fn arc_picker<S: 'static>(
         // beUI's option button: `rounded-full px-3 py-1 text-2xl font-light
         // whitespace-nowrap`, the selected label in the foreground tone and
         // the rest muted, the roving focus on the selected row only.
-        let label_color = if selected_here { t.text } else { t.text_secondary };
+        let label_color = if selected_here {
+            t.text
+        } else {
+            t.text_secondary
+        };
         let follow = state.follow_live(&option.value);
         let turn = state.turn_live(&option.value);
         let fade = state.fade_live(&option.value);
@@ -933,7 +968,10 @@ pub fn arc_picker<S: 'static>(
         // The arc pose rides the option's three lanes, smoothed on the
         // settle spring (raw under reduce motion, beUI's raw `target`).
         inner = if reduce {
-            inner.live_offset(&follow).live_rotation(&turn).live_opacity(&fade)
+            inner
+                .live_offset(&follow)
+                .live_rotation(&turn)
+                .live_opacity(&fade)
         } else {
             inner
                 .live_offset(follow.smooth(SPRING_LAYOUT))
@@ -1127,7 +1165,7 @@ pub fn arc_picker<S: 'static>(
 fn wire_root_handlers<S: 'static>(
     state: &ArcPickerState,
     cfg: ArcPicker,
-    on_change: Rc<dyn Fn(&mut S, String)>,
+    on_change: OnChange<S>,
     _t: &BeuiTheme,
     root: El,
 ) -> El {
@@ -1140,75 +1178,85 @@ fn wire_root_handlers<S: 'static>(
     // detent.
     let drag_cell = state.cell();
     let drag_change = Rc::clone(&on_change);
-    let root = root.on_drag(move |s: &mut S, drag: &mut Drag, tx: &mut Tx| match drag.phase {
-        Phase::Down => {
-            let mut shared = drag_cell.lock().unwrap_or_else(PoisonError::into_inner);
-            if shared.disabled || nearest_enabled(&shared, shared.position) < 0 {
-                return;
+    let root = root.on_drag(
+        move |s: &mut S, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+            Phase::Down => {
+                let mut shared = drag_cell.lock().unwrap_or_else(PoisonError::into_inner);
+                if shared.disabled || nearest_enabled(&shared, shared.position) < 0 {
+                    return;
+                }
+                // beUI's stop(): the wheel's idle timer drops, the float stays.
+                shared.wheel_time = None;
+                shared.drag_moved = false;
+                shared.drag_origin = if horizontal { drag.x } else { drag.y };
+                shared.drag_base = shared.position;
+                shared.drag_time = drag.time;
+                tx.live_only();
             }
-            // beUI's stop(): the wheel's idle timer drops, the float stays.
-            shared.wheel_time = None;
-            shared.drag_moved = false;
-            shared.drag_origin = if horizontal { drag.x } else { drag.y };
-            shared.drag_base = shared.position;
-            shared.drag_time = drag.time;
-            tx.live_only();
-        }
-        Phase::Move => {
-            let coordinate = if horizontal { drag.x } else { drag.y };
-            let mut shared = drag_cell.lock().unwrap_or_else(PoisonError::into_inner);
-            let delta = coordinate - shared.drag_origin;
-            if !shared.drag_moved && delta.abs() < DEAD_ZONE {
-                return;
+            Phase::Move => {
+                let coordinate = if horizontal { drag.x } else { drag.y };
+                let mut shared = drag_cell.lock().unwrap_or_else(PoisonError::into_inner);
+                let delta = coordinate - shared.drag_origin;
+                if !shared.drag_moved && delta.abs() < DEAD_ZONE {
+                    return;
+                }
+                shared.drag_moved = true;
+                shared.tracking = true;
+                shared.drag_time = drag.time;
+                let last = (shared.rows.len().saturating_sub(1)) as f32;
+                // beUI's walk: the pointer drags the content, so the float runs
+                // against the delta; reduce motion rounds to whole detents
+                // (beUI's `Math.round(next)`).
+                let mut next = clamp(shared.drag_base - delta / shared.spacing, 0.0, last);
+                if shared.reduce {
+                    next = next.round();
+                }
+                if next != shared.position {
+                    shared.position = next;
+                    publish_crossed(&mut shared, s, &drag_change);
+                    publish_poses(&mut shared, false);
+                    publish_brackets(&mut shared, false);
+                } else {
+                    tx.live_only();
+                }
             }
-            shared.drag_moved = true;
-            shared.tracking = true;
-            shared.drag_time = drag.time;
-            let last = (shared.rows.len().saturating_sub(1)) as f32;
-            // beUI's walk: the pointer drags the content, so the float runs
-            // against the delta; reduce motion rounds to whole detents
-            // (beUI's `Math.round(next)`).
-            let mut next = clamp(shared.drag_base - delta / shared.spacing, 0.0, last);
-            if shared.reduce {
-                next = next.round();
-            }
-            if next != shared.position {
-                shared.position = next;
+            Phase::Up => {
+                let mut shared = drag_cell.lock().unwrap_or_else(PoisonError::into_inner);
+                if !shared.drag_moved {
+                    return;
+                }
+                shared.drag_moved = false;
+                // beUI's release: the pointer velocity — Rune's drag telemetry
+                // carries what beUI's EMA estimates — projects `COAST_SECONDS`
+                // into the float, unless the pointer stalled past the 100 ms
+                // cut. The crossed detents publish at once (the value commits
+                // instantly) and the lanes spring into the coast target.
+                let pointer_velocity = if horizontal {
+                    drag.velocity[0]
+                } else {
+                    drag.velocity[1]
+                };
+                let stalled = drag.time - shared.drag_time > STALL_SECS;
+                let coast_velocity = if stalled {
+                    0.0
+                } else {
+                    -pointer_velocity / shared.spacing
+                };
+                let projected = shared.position + coast_velocity * COAST_SECONDS;
+                let target = nearest_enabled(&shared, projected);
+                if target < 0 {
+                    return;
+                }
+                let before = shared.request.clone();
+                shared.position = target as f32;
                 publish_crossed(&mut shared, s, &drag_change);
-                publish_poses(&mut shared, false);
-                publish_brackets(&mut shared, false);
-            } else {
-                tx.live_only();
+                settle_at(&mut shared, target as usize, false);
+                if shared.request == before {
+                    tx.live_only();
+                }
             }
-        }
-        Phase::Up => {
-            let mut shared = drag_cell.lock().unwrap_or_else(PoisonError::into_inner);
-            if !shared.drag_moved {
-                return;
-            }
-            shared.drag_moved = false;
-            // beUI's release: the pointer velocity — Rune's drag telemetry
-            // carries what beUI's EMA estimates — projects `COAST_SECONDS`
-            // into the float, unless the pointer stalled past the 100 ms
-            // cut. The crossed detents publish at once (the value commits
-            // instantly) and the lanes spring into the coast target.
-            let pointer_velocity = if horizontal { drag.velocity[0] } else { drag.velocity[1] };
-            let stalled = drag.time - shared.drag_time > STALL_SECS;
-            let coast_velocity = if stalled { 0.0 } else { -pointer_velocity / shared.spacing };
-            let projected = shared.position + coast_velocity * COAST_SECONDS;
-            let target = nearest_enabled(&shared, projected);
-            if target < 0 {
-                return;
-            }
-            let before = shared.request.clone();
-            shared.position = target as f32;
-            publish_crossed(&mut shared, s, &drag_change);
-            settle_at(&mut shared, target as usize, false);
-            if shared.request == before {
-                tx.live_only();
-            }
-        }
-    });
+        },
+    );
 
     // The wheel (beUI's wheel listener on the root): the dominant axis
     // walks the float `delta / spacing` per event, the ends release the
@@ -1295,9 +1343,7 @@ fn wire_root_handlers<S: 'static>(
         let request_value = shared.request.clone();
         let at = enabled
             .iter()
-            .position(|&index| {
-                Some(shared.rows[index].value.as_str()) == request_value.as_deref()
-            })
+            .position(|&index| Some(shared.rows[index].value.as_str()) == request_value.as_deref())
             .unwrap_or(0);
         let shift = ev.mods == Mods::SHIFT;
         let next: i64 = match ev.key {
@@ -1378,14 +1424,22 @@ mod tests {
             .h_full()
             .center()
             .fill(t.bg)
-            .child(arc_picker(&s.store, cfg, |s: &mut S, value| {
-                s.value = value.clone();
-                s.changes.push(value);
-            }, &t))
+            .child(arc_picker(
+                &s.store,
+                cfg,
+                |s: &mut S, value| {
+                    s.value = value.clone();
+                    s.changes.push(value);
+                },
+                &t,
+            ))
     }
 
     fn env() -> Env {
-        Env { system_dark: false, scale: 2.0 }
+        Env {
+            system_dark: false,
+            scale: 2.0,
+        }
     }
 
     fn info(rt: &Runtime<S>, key: &str) -> rune::ElementInfo {
@@ -1414,12 +1468,6 @@ mod tests {
         rt.frame(1.0 / 60.0);
     }
 
-    /// The anchor point of the wheel's centre label, in window points.
-    fn anchor(rt: &Runtime<S>) -> (f32, f32) {
-        let label = rect(&rt, "arc.opt.noon");
-        (label[0] + label[2] / 2.0, label[1] + label[3] / 2.0)
-    }
-
     /// The window-space bounding box of a label laid out with its
     /// left-centre at `(px, py)`, turned by `phi` about that point (its
     /// `origin`) — the rects the headless runtime reports for turned
@@ -1444,7 +1492,7 @@ mod tests {
     /// left strip before the arc's anchor inset) — the pointer and wheel
     /// dispatch reads there.
     fn bare_spot(rt: &Runtime<S>) -> (f32, f32) {
-        let root = rect(&rt, "arc");
+        let root = rect(rt, "arc");
         (root[0] + 60.0, root[1] + root[3] / 2.0)
     }
 
@@ -1456,32 +1504,59 @@ mod tests {
         let spacing = 48.0;
         let (offset, turn) = arc_pose(ArcPickerSide::Right, radius, spacing, 3, 2.0);
         let angle = 48.0f32 / 280.0;
-        assert!((offset[0] - -(radius * (1.0 - angle.cos()))).abs() < 0.01, "right bends left");
-        assert!((offset[1] - radius * angle.sin()).abs() < 0.01, "right runs down");
+        assert!(
+            (offset[0] - -(radius * (1.0 - angle.cos()))).abs() < 0.01,
+            "right bends left"
+        );
+        assert!(
+            (offset[1] - radius * angle.sin()).abs() < 0.01,
+            "right runs down"
+        );
         assert!((turn - angle).abs() < 0.001, "right turns with the angle");
 
         let (offset, turn) = arc_pose(ArcPickerSide::Left, radius, spacing, 3, 2.0);
-        assert!((offset[0] - radius * (1.0 - angle.cos())).abs() < 0.01, "left bends right");
+        assert!(
+            (offset[0] - radius * (1.0 - angle.cos())).abs() < 0.01,
+            "left bends right"
+        );
         assert!((turn + angle).abs() < 0.001, "left negates the angle");
 
         let (offset, turn) = arc_pose(ArcPickerSide::Top, radius, spacing, 3, 2.0);
-        assert!((offset[0] - radius * angle.sin()).abs() < 0.01, "top runs right");
-        assert!((offset[1] - radius * (1.0 - angle.cos())).abs() < 0.01, "top bends down");
+        assert!(
+            (offset[0] - radius * angle.sin()).abs() < 0.01,
+            "top runs right"
+        );
+        assert!(
+            (offset[1] - radius * (1.0 - angle.cos())).abs() < 0.01,
+            "top bends down"
+        );
         assert!((turn - angle).abs() < 0.001, "top turns with the angle");
 
         let (offset, turn) = arc_pose(ArcPickerSide::Bottom, radius, spacing, 3, 2.0);
-        assert!((offset[1] - -(radius * (1.0 - angle.cos()))).abs() < 0.01, "bottom bends up");
+        assert!(
+            (offset[1] - -(radius * (1.0 - angle.cos()))).abs() < 0.01,
+            "bottom bends up"
+        );
         assert!((turn + angle).abs() < 0.001, "bottom negates the angle");
 
         // beUI's clamp: the pose saturates at ±1.5 rad.
         let (offset, _) = arc_pose(ArcPickerSide::Right, radius, spacing, 99, 2.0);
         let clamped = 1.5f32;
-        assert!((offset[1] - radius * clamped.sin()).abs() < 0.01, "the pose saturates");
+        assert!(
+            (offset[1] - radius * clamped.sin()).abs() < 0.01,
+            "the pose saturates"
+        );
 
         // beUI's falloff: full at the centre, the disabled wash at the edges.
-        assert!((arc_fade(7.0, 2, 2.0, false) - 1.0).abs() < 0.001, "the centre reads full");
+        assert!(
+            (arc_fade(7.0, 2, 2.0, false) - 1.0).abs() < 0.001,
+            "the centre reads full"
+        );
         let edge = (7.0 / 2.0 + 0.5 - 3.0) / 1.5;
-        assert!((arc_fade(7.0, 5, 2.0, false) - edge).abs() < 0.001, "the window decays");
+        assert!(
+            (arc_fade(7.0, 5, 2.0, false) - edge).abs() < 0.001,
+            "the window decays"
+        );
         assert!(
             (arc_fade(7.0, 2, 2.0, true) - 0.35).abs() < 0.001,
             "the disabled wash lands at 35 %"
@@ -1500,10 +1575,16 @@ mod tests {
         // beUI's root: a radiogroup named by the aria-label, the computed
         // vertical height (7 · 48), the muted arc.
         let root = info(&rt, "arc");
-        assert_eq!(root.role, "radiogroup", "the root carries the radiogroup role");
+        assert_eq!(
+            root.role, "radiogroup",
+            "the root carries the radiogroup role"
+        );
         assert_eq!(root.label.as_deref(), Some("Time of day"), "and its label");
         let root_rect = root.rect;
-        assert!((root_rect[3] - 7.0 * 48.0).abs() < 0.5, "the root is count · itemHeight tall");
+        assert!(
+            (root_rect[3] - 7.0 * 48.0).abs() < 0.5,
+            "the root is count · itemHeight tall"
+        );
 
         // The selected label sits on the anchor line (bend 0, along 0); the
         // neighbours ride the arc pose, their rects reading the turned
@@ -1518,13 +1599,7 @@ mod tests {
         // the turned rects' boxes scale with the label's own width).
         let widths = rt.state.store.lock().widths.clone();
         let dusk = rect(&rt, "arc.opt.dusk");
-        let expected = bbox(
-            anchor_x - bend,
-            anchor_y + along,
-            widths["dusk"],
-            h,
-            angle,
-        );
+        let expected = bbox(anchor_x - bend, anchor_y + along, widths["dusk"], h, angle);
         for axis in 0..4 {
             assert!(
                 (dusk[axis] - expected[axis]).abs() < 0.75,
@@ -1558,8 +1633,14 @@ mod tests {
         assert_eq!(selected.role, "radio", "the option carries the radio role");
         assert_eq!(selected.label.as_deref(), Some("Noon"), "and its label");
         assert!(selected.focusable, "the selected row takes focus");
-        assert!(!info(&rt, "arc.opt.dawn").focusable, "the others are roving tabindex −1");
-        assert!(!info(&rt, "arc.opt.midnight").focusable, "the disabled row never takes focus");
+        assert!(
+            !info(&rt, "arc.opt.dawn").focusable,
+            "the others are roving tabindex −1"
+        );
+        assert!(
+            !info(&rt, "arc.opt.midnight").focusable,
+            "the disabled row never takes focus"
+        );
     }
 
     #[test]
@@ -1631,7 +1712,11 @@ mod tests {
         rt.pointer_move(x, y + 144.0);
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.value, "dawn", "the walk reached the first row");
-        assert_eq!(rt.state.changes, ["morning", "dawn"], "the crossing published in order");
+        assert_eq!(
+            rt.state.changes,
+            ["morning", "dawn"],
+            "the crossing published in order"
+        );
 
         // The release settles on the nearest detent (a stalled pointer
         // coasts nothing) and closes the drag.
@@ -1649,7 +1734,10 @@ mod tests {
         rt.pointer_down(x, y);
         rt.pointer_move(x, y - 96.0);
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.state.value, "noon", "the reverse walk turned two detents");
+        assert_eq!(
+            rt.state.value, "noon",
+            "the reverse walk turned two detents"
+        );
         assert_eq!(
             rt.state.changes,
             ["morning", "dawn", "morning", "noon"],
@@ -1665,21 +1753,37 @@ mod tests {
         // before the nearest-detent settle. The runtime's telemetry carries
         // the pointer speed; a stalled pointer (past the 100 ms cut)
         // coasts nothing.
-        let mut shared = ArcPickerShared::default();
-        shared.rows = options()
-            .into_iter()
-            .map(|option| ArcRow { value: option.value, disabled: option.disabled })
-            .collect();
+        let shared = ArcPickerShared {
+            rows: options()
+                .into_iter()
+                .map(|option| ArcRow {
+                    value: option.value,
+                    disabled: option.disabled,
+                })
+                .collect(),
+            ..Default::default()
+        };
         let velocity_index = -600.0f32 / 48.0;
         let projected = 2.0f32 + velocity_index * COAST_SECONDS;
         // A −12.5 detent/s flick rides the float −2.25 detents: 2.0 →
         // −0.25, clamped onto the first row.
-        assert!((projected - -0.25).abs() < 0.01, "the projection runs: {projected}");
-        assert_eq!(nearest_enabled(&shared, projected), 0, "the coast clamps onto the first detent");
+        assert!(
+            (projected - -0.25).abs() < 0.01,
+            "the projection runs: {projected}"
+        );
+        assert_eq!(
+            nearest_enabled(&shared, projected),
+            0,
+            "the coast clamps onto the first detent"
+        );
         // A gentler −5 detent/s flick rides −0.9: 2.0 → 1.1, and the
         // nearest-detent settle takes it to 1.
         let gentle = 2.0f32 + (-5.0f32) * COAST_SECONDS;
-        assert_eq!(nearest_enabled(&shared, gentle), 1, "the gentle coast resolves to 1");
+        assert_eq!(
+            nearest_enabled(&shared, gentle),
+            1,
+            "the gentle coast resolves to 1"
+        );
 
         // The stall cut: a release 150 ms after the last move zeroes the
         // coast, so the settle lands on the release position's nearest.
@@ -1710,18 +1814,27 @@ mod tests {
         key(&mut rt, Key::Down, Mods::SHIFT);
         // dusk(3) + 5 → clamp to starlight(6): the disabled midnight(5)
         // still counts as a slot, beUI's enabled-slot arithmetic.
-        assert_eq!(rt.state.value, "starlight", "Shift+ArrowDown steps five, clamped");
+        assert_eq!(
+            rt.state.value, "starlight",
+            "Shift+ArrowDown steps five, clamped"
+        );
 
         key(&mut rt, Key::Home, Mods::NONE);
         assert_eq!(rt.state.value, "dawn", "Home jumps to the first row");
 
         key(&mut rt, Key::End, Mods::NONE);
-        assert_eq!(rt.state.value, "starlight", "End jumps to the last enabled row");
+        assert_eq!(
+            rt.state.value, "starlight",
+            "End jumps to the last enabled row"
+        );
 
         // beUI's enabled-slot arithmetic: starlight rides enabled slot 5
         // (the disabled midnight never counts), so 5 − 5 clamps to dawn.
         key(&mut rt, Key::PageUp, Mods::NONE);
-        assert_eq!(rt.state.value, "dawn", "PageUp steps five enabled slots, clamped");
+        assert_eq!(
+            rt.state.value, "dawn",
+            "PageUp steps five enabled slots, clamped"
+        );
 
         key(&mut rt, Key::PageUp, Mods::NONE);
         assert_eq!(rt.state.value, "dawn", "the clamp holds at the first row");
@@ -1757,7 +1870,10 @@ mod tests {
         // The idle settle: beUI's 120 ms timer rides the caller's clock
         // (the stamp is the runtime's own clock, a frame or two in).
         assert!(!rt.state.store.tick(0.10), "the wheel is not idle yet");
-        assert!(rt.state.store.tick(0.20), "the idle settle runs past 120 ms");
+        assert!(
+            rt.state.store.tick(0.20),
+            "the idle settle runs past 120 ms"
+        );
         assert_eq!(rt.state.value, "dusk", "the settle holds the detent");
 
         // A partial notch parks the float between detents; the idle settle
@@ -1765,7 +1881,10 @@ mod tests {
         rt.wheel_event(WheelEvent::new(0.0, -24.0).at(x, y));
         rt.frame(1.0 / 60.0);
         assert!(rt.state.store.tick(1.0), "the idle settle runs");
-        assert_eq!(rt.state.value, "dusk", "the half notch settled back to the detent");
+        assert_eq!(
+            rt.state.value, "dusk",
+            "the half notch settled back to the detent"
+        );
 
         // Wheeling up walks the other way.
         rt.wheel_event(WheelEvent::new(0.0, 48.0).at(x, y));
@@ -1776,23 +1895,37 @@ mod tests {
         // further upward turns.
         rt.wheel_event(WheelEvent::new(0.0, -480.0).at(x, y));
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.state.value, "starlight", "the walk clamps at the last enabled row");
+        assert_eq!(
+            rt.state.value, "starlight",
+            "the walk clamps at the last enabled row"
+        );
         rt.wheel_event(WheelEvent::new(0.0, -48.0).at(x, y));
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.state.value, "starlight", "the end releases the wheel to the page");
+        assert_eq!(
+            rt.state.value, "starlight",
+            "the end releases the wheel to the page"
+        );
     }
 
     #[test]
     fn disabled_and_reduce_freeze_their_lanes() {
-        let mut s = S::default();
-        s.disabled = true;
+        let s = S {
+            disabled: true,
+            ..Default::default()
+        };
         let mut rt = Runtime::new(s, view, (700.0, 560.0), env());
         rt.frame(0.0);
 
         // beUI's disabled root: the 50 % wash, no focus, no input.
         let root = info(&rt, "arc");
-        assert!((root.rect[2] > 0.0).then_some(true).is_some(), "the root still lays out");
-        assert!(!rt.try_focus_by_role("radio", "Noon").is_ok(), "the disabled rows refuse focus");
+        assert!(
+            (root.rect[2] > 0.0).then_some(true).is_some(),
+            "the root still lays out"
+        );
+        assert!(
+            !rt.try_focus_by_role("radio", "Noon").is_ok(),
+            "the disabled rows refuse focus"
+        );
         let (x, y) = bare_spot(&rt);
         rt.pointer_down(x, y);
         rt.pointer_move(x, y + 96.0);
@@ -1805,15 +1938,20 @@ mod tests {
 
         // Reduce motion: the wheel steps one choice per event, landing at
         // once (beUI's raw-target branch).
-        let mut s = S::default();
-        s.reduce = true;
+        let s = S {
+            reduce: true,
+            ..Default::default()
+        };
         let mut rt = Runtime::new(s, view, (700.0, 560.0), env());
         rt.frame(0.0);
         let anchor_rect = rect(&rt, "arc.opt.noon");
         let (x, y) = bare_spot(&rt);
         rt.wheel_event(WheelEvent::new(0.0, -200.0).at(x, y));
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.state.value, "dusk", "the reduced wheel stepped exactly one choice");
+        assert_eq!(
+            rt.state.value, "dusk",
+            "the reduced wheel stepped exactly one choice"
+        );
         let dusk = rect(&rt, "arc.opt.dusk");
         assert!(
             (dusk[0] - anchor_rect[0]).abs() < 0.5 && (dusk[1] - anchor_rect[1]).abs() < 0.5,
@@ -1823,20 +1961,23 @@ mod tests {
 
     #[test]
     fn an_empty_wheel_carries_the_empty_state() {
-        let mut s = S::default();
-        s.value_override = Some("".to_string());
-        let mut rt = Runtime::new(S::default(), view, (700.0, 560.0), env());
+        let s = S {
+            value_override: Some("".to_string()),
+            ..Default::default()
+        };
+        let mut rt = Runtime::new(s, view, (700.0, 560.0), env());
         rt.frame(0.0);
-        let _ = &mut s;
 
         // A value that rides no row falls back to the first enabled row
         // (beUI's selectedValue fallback).
-        assert_eq!(rt.state.value, "noon", "the fallback never changed the caller's value");
+        assert_eq!(
+            rt.state.value, "noon",
+            "the fallback never changed the caller's value"
+        );
         let _ = rect(&rt, "arc.opt.dawn");
 
         // The empty state: no options at all renders the polite text.
         let empty = ArcPicker::new().options(Vec::<ArcPickerOption>::new());
         assert!(empty.options.is_empty(), "the empty config carries no rows");
     }
-
 }

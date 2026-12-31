@@ -396,6 +396,12 @@ impl SplitFlapBoard {
         self
     }
 
+    /// Toggles reduced motion in place, the way a shell syncs the system
+    /// `Cx::reduced_motion` flag without replacing the board's clocks.
+    pub fn set_reduce_motion(&mut self, yes: bool) {
+        self.reduce_motion = yes;
+    }
+
     /// The board's font (beUI's `font-mono font-semibold leading-none`).
     pub fn font(mut self, font: TextStyle) -> SplitFlapBoard {
         self.font = Some(font);

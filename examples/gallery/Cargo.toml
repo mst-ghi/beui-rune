@@ -7,4 +7,4 @@ license.workspace = true
 
 [dependencies]
 beui = { workspace = true }
-rune = { workspace = true, default-features = true }
+rune = { workspace = true }
