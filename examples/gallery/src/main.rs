@@ -11,22 +11,24 @@
 #![forbid(unsafe_code)]
 
 use beui::{
-    Accordion, AccordionItem, ActionSwap, Alert, AlertVariant, ArcPicker, ArcPickerOption,
-    ArcPickerSide, ArcPickerState, AspectRatio, Avatar, AvatarGroup, Badge, BadgeVariant,
-    BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant, Card, CardFooter, CardHeader,
-    CardSize, CardVariant, CellAlign, Checkbox, Collapsible, CtaState, DigitSwap, Input, Loader,
-    LoaderVariant, MarqueeState, MetallicState, MoveDirection, Pagination, Parallax, RadioGroup,
-    RangeSlider, RangeSliderState, ScrollArea, ScrollProgress, ScrollReveal, ScrollRevealState,
-    ScrollState, ScrollTarget, ScrollTo, SortDirection, SortState, SortableList, SortableMsg,
-    SortableState, Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem, Switch, Table,
-    TableColumn, Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState, Timeline,
-    TimelineEvent, Toast, ToastAction, ToastPress, ToastStack, ToastState, ToastStatus,
-    WaveRevealState, accordion, action_swap, alert, arc_picker, aspect_ratio, avatar_group, badge,
-    breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, digit_swap, input,
-    loader, marquee, metallic_button, pagination, parallax, radio_group, range_slider, scroll_area,
-    scroll_progress_bar, scroll_reveal, scroll_to, sortable_list, split_flap, stateful_button,
-    switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker, tilt_card,
-    timeline, toast_stack, wave_reveal,
+    Accordion, AccordionItem, ActionSwap, AdaptiveStepper, AdaptiveStepperState, Alert,
+    AlertVariant, ArcPicker, ArcPickerOption, ArcPickerSide, ArcPickerState, AspectRatio, Avatar,
+    AvatarGroup, Badge, BadgeVariant, BeuiTheme, Breadcrumb, Button, ButtonSize, ButtonVariant,
+    Card, CardFooter, CardHeader, CardSize, CardVariant, CellAlign, Checkbox, Collapsible,
+    CtaState, DigitSwap, ExpandableButton, ExpandableChip, Input, Loader, LoaderVariant,
+    MarqueeState, MetallicState, MoveDirection, Pagination, Parallax, RadioGroup, RangeSlider,
+    RangeSliderState, ScrollArea, ScrollProgress, ScrollReveal, ScrollRevealState, ScrollState,
+    ScrollTarget, ScrollTo, SortDirection, SortState, SortableList, SortableMsg, SortableState,
+    Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem, Switch, Table, TableColumn,
+    Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState, Timeline, TimelineEvent, Toast,
+    ToastAction, ToastPress, ToastStack, ToastState, ToastStatus, WaveRevealState, accordion,
+    action_swap, adaptive_stepper, alert, arc_picker, aspect_ratio, avatar_group, badge, bell_icon,
+    breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, cross_icon,
+    digit_swap, expandable_button, expandable_chip, input, loader, marquee, metallic_button,
+    pagination, parallax, radio_group, range_slider, scroll_area, scroll_progress_bar,
+    scroll_reveal, scroll_to, sortable_list, split_flap, stateful_button, switch, table, tabs,
+    text_cascade, text_reveal, theme, theme_toggle, ticker, tilt_card, timeline, toast_stack,
+    wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
@@ -114,6 +116,14 @@ struct State {
     scroll: ScrollState,
     reveal_head: ScrollRevealState,
     reveal_tail: ScrollRevealState,
+    /// beUI's adaptive-stepper usage example: the guests wheel — the caller
+    /// owns the value, the lanes live in the store.
+    stepper: AdaptiveStepperState,
+    stepper_value: f32,
+    /// beUI's expandable-control usage example: the notifications pill and
+    /// the React chip — the caller owns both expanded flags.
+    notif_open: bool,
+    chip_open: bool,
 }
 
 /// beUI's scroll-animation demo knobs: the smooth-scroll preview's box
@@ -198,6 +208,10 @@ impl Default for State {
             scroll: ScrollState::new(),
             reveal_head: ScrollRevealState::new(),
             reveal_tail: ScrollRevealState::new(),
+            stepper: AdaptiveStepperState::new(),
+            stepper_value: 2.0,
+            notif_open: false,
+            chip_open: false,
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -2156,6 +2170,54 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 )),
         );
 
+    // beUI's adaptive-stepper usage example: the guests wheel (beUI's
+    // preview verbatim — the 0..3 range parked on 2, the "Guests" name) over
+    // the expandable-control pair (beUI's preview verbatim: the
+    // Notifications pill with the bell glyph and the React chip with the
+    // cross action). The caller owns the value and both expanded flags; the
+    // lanes live in the store — unlike the toast board, no poll drives any
+    // of it (the morphs and the width glides are Live bindings and
+    // declarative relayouts).
+    let stepper_demo = col()
+        .key("stepper-demo")
+        .gap(24.0)
+        .items_center()
+        .child(adaptive_stepper(
+            &s.stepper,
+            AdaptiveStepper::new()
+                .value(s.stepper_value)
+                .min(0.0)
+                .max(3.0)
+                .label("Guests"),
+            |s: &mut State, v| s.stepper_value = v,
+            &t,
+        ))
+        .child(
+            row()
+                .key("expandable-row")
+                .gap(12.0)
+                .items_center()
+                .child(expandable_button(
+                    ExpandableButton::new(bell_icon("gallery-bell", t.text), "Notifications")
+                        .key("gallery-expandable")
+                        .expanded(s.notif_open),
+                    |s: &mut State, open| s.notif_open = open,
+                    &t,
+                ))
+                .child(expandable_chip(
+                    ExpandableChip::new(
+                        "React",
+                        cross_icon("gallery-x", t.text_secondary),
+                        "Remove React",
+                    )
+                    .key("gallery-chip")
+                    .expanded(s.chip_open),
+                    |s: &mut State, open| s.chip_open = open,
+                    |s: &mut State| s.chip_open = false,
+                    &t,
+                )),
+        );
+
     col().w_full().h_full().fill(t.bg).child(
         col()
             .w_full()
@@ -2206,7 +2268,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(tasks_section)
             .child(range_demo)
             .child(arc_demo)
-            .child(scroll_demo),
+            .child(scroll_demo)
+            .child(stepper_demo),
     )
 }
 
@@ -2344,6 +2407,19 @@ fn main() {
                 s.scroll.park_at(SCROLL_MAX);
                 s.reveal_head.park(true);
                 s.reveal_tail.park(true);
+            }),
+            ("stepper-max", |s: &mut State| {
+                // The wheel parked on the top edge: the pill stretches
+                // across the freed slot and the plus slides under it (the
+                // caller-owned value through the store's lanes; a fresh
+                // mount lands at its value at once).
+                s.stepper_value = 3.0;
+            }),
+            ("expandable-open", |s: &mut State| {
+                // Both controls revealed: the pill carries its label, the
+                // chip's action button sits in its 32 pt slot.
+                s.notif_open = true;
+                s.chip_open = true;
             }),
             ("reduced-motion", |s: &mut State| {
                 set_reduced_motion(s, true)
