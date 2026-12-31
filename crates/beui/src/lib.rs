@@ -21,6 +21,7 @@
 
 pub mod accordion;
 pub mod action_swap;
+pub mod adaptive_stepper;
 pub mod alert;
 pub mod arc_picker;
 pub mod aspect_ratio;
@@ -32,6 +33,7 @@ pub mod card;
 pub mod checkbox;
 pub mod collapsible;
 pub mod cta;
+pub mod expandable_control;
 pub mod input;
 pub mod loader;
 pub mod marquee;
@@ -56,6 +58,9 @@ pub mod wave_reveal;
 
 pub use accordion::{Accordion, AccordionItem, accordion};
 pub use action_swap::{ActionSwap, SwapAnimation, SwapItem, SwapSize, SwapVariant, action_swap};
+pub use adaptive_stepper::{
+    AdaptiveStepper, AdaptiveStepperState, StepperLabels, adaptive_stepper, next_stepper_step,
+};
 pub use alert::{Alert, AlertVariant, alert};
 pub use arc_picker::{ArcPicker, ArcPickerOption, ArcPickerSide, ArcPickerState, arc_picker};
 pub use aspect_ratio::{AspectRatio, aspect_ratio};
@@ -70,6 +75,9 @@ pub use card::{
 pub use checkbox::{Checkbox, checkbox};
 pub use collapsible::{Collapsible, collapsible};
 pub use cta::{CtaState, MetallicState, StatefulButton, metallic_button, stateful_button};
+pub use expandable_control::{
+    ExpandableButton, ExpandableChip, bell_icon, cross_icon, expandable_button, expandable_chip,
+};
 pub use input::{Input, input};
 pub use loader::{Loader, LoaderVariant, loader};
 pub use marquee::{MarqueeDirection, MarqueeState, marquee};
