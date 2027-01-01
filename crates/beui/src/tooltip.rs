@@ -915,3 +915,6 @@ fn arrow_layer(key: &str, side: Side, t: &BeuiTheme) -> El {
             .size(ARROW_SIZE, ARROW_SIZE),
         )
 }
+
+#[cfg(test)]
+mod tests;
