@@ -54,6 +54,7 @@ pub mod theme_toggle;
 pub mod tilt;
 pub mod timeline;
 pub mod toast;
+pub mod tooltip;
 pub mod wave_reveal;
 
 pub use accordion::{Accordion, AccordionItem, accordion};
@@ -109,4 +110,5 @@ pub use timeline::{Timeline, TimelineEvent, timeline};
 pub use toast::{
     Toast, ToastAction, ToastPosition, ToastPress, ToastStack, ToastState, ToastStatus, toast_stack,
 };
+pub use tooltip::{Tooltip, TooltipShared, TooltipTiming, tooltip};
 pub use wave_reveal::{DEFAULT_COLORS, WaveRevealState, WaveType, wave_reveal};
