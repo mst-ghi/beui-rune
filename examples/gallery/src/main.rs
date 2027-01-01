@@ -21,19 +21,19 @@ use beui::{
     ScrollTarget, ScrollTo, SortDirection, SortState, SortableList, SortableMsg, SortableState,
     Split, SplitFlapBoard, StatefulButton, SwapAnimation, SwapItem, Switch, Table, TableColumn,
     Tabs, TextCascade, TextReveal, ThemeToggle, Ticker, TiltState, Timeline, TimelineEvent, Toast,
-    ToastAction, ToastPress, ToastStack, ToastState, ToastStatus, WaveRevealState, accordion,
-    action_swap, adaptive_stepper, alert, arc_picker, aspect_ratio, avatar_group, badge, bell_icon,
-    breadcrumb, button, card, card_footer, card_header, checkbox, collapsible, cross_icon,
-    digit_swap, expandable_button, expandable_chip, input, loader, marquee, metallic_button,
-    pagination, parallax, radio_group, range_slider, scroll_area, scroll_progress_bar,
-    scroll_reveal, scroll_to, sortable_list, split_flap, stateful_button, switch, table, tabs,
-    text_cascade, text_reveal, theme, theme_toggle, ticker, tilt_card, timeline, toast_stack,
-    wave_reveal,
+    ToastAction, ToastPress, ToastStack, ToastState, ToastStatus, Tooltip, TooltipShared,
+    WaveRevealState, accordion, action_swap, adaptive_stepper, alert, arc_picker, aspect_ratio,
+    avatar_group, badge, bell_icon, breadcrumb, button, card, card_footer, card_header, checkbox,
+    collapsible, cross_icon, digit_swap, expandable_button, expandable_chip, input, loader,
+    marquee, metallic_button, pagination, parallax, radio_group, range_slider, scroll_area,
+    scroll_progress_bar, scroll_reveal, scroll_to, sortable_list, split_flap, stateful_button,
+    switch, table, tabs, text_cascade, text_reveal, theme, theme_toggle, ticker, tilt_card,
+    timeline, toast_stack, tooltip, wave_reveal,
 };
 use rune::tok::type_;
 use rune::{
-    AppSpec, Color, Cx, El, GridTrack, Pixels, ScrollSpec, TextStyle, Tx, col, el, row, spacer,
-    text,
+    AppSpec, Color, Cx, El, GridTrack, Pixels, ScrollSpec, Side, TextStyle, Tx, col, el, row,
+    spacer, text,
 };
 
 struct State {
@@ -124,6 +124,11 @@ struct State {
     /// the React chip — the caller owns both expanded flags.
     notif_open: bool,
     chip_open: bool,
+    /// beUI's tooltip usage example: the placements compass — one shared
+    /// store for the row (one label at a time, the next opening instantly
+    /// while the window is warm); the snapshot scene pins the top label open.
+    tips: TooltipShared,
+    tip_pinned: bool,
 }
 
 /// beUI's scroll-animation demo knobs: the smooth-scroll preview's box
@@ -212,6 +217,8 @@ impl Default for State {
             stepper_value: 2.0,
             notif_open: false,
             chip_open: false,
+            tips: TooltipShared::new(),
+            tip_pinned: false,
         };
         // beUI's demo mounts the tiles blank (initialValue "") so the first
         // snapshot flips in; the poll's first tick stamps it.
@@ -2218,6 +2225,108 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 )),
         );
 
+    // beUI's tooltip usage example: the placements compass (beUI's preview
+    // verbatim — four pill buttons around the cross, "More context" on each
+    // with its arrow), one shared store for the whole grid (one label at a
+    // time, the next opening instantly while the window is warm). The caller
+    // owns the pin; the snapshot scene pins the top label open.
+    let tip_pill = |key: &str, label: &str, glyph: El, side: Side| {
+        tooltip(
+            Tooltip::new(
+                row()
+                    .size(80.0, 40.0)
+                    .radius(20.0)
+                    .border(1.0, t.card_border)
+                    .fill(t.card)
+                    .center()
+                    .gap(6.0)
+                    .role("button")
+                    .label(label)
+                    .focusable(true)
+                    .hover_fill(t.hover)
+                    .child(glyph)
+                    .child(text(label).font(TIP_PILL_TEXT).color(t.text)),
+                text("More context").font(TIP_TEXT).color(t.text),
+            )
+            .key(key)
+            .side(side)
+            .arrow(true)
+            .open(if s.tip_pinned && key == "gallery-tip-top" {
+                Some(true)
+            } else {
+                None
+            }),
+            &s.tips,
+            |_: &mut State, _| {},
+            &t,
+        )
+    };
+    let blank_cell = || el().size(80.0, 40.0);
+    let tips_grid = col()
+        .key("tips-grid")
+        .gap(20.0)
+        .child(
+            row()
+                .key("tips-row-top")
+                .gap(12.0)
+                .child(blank_cell())
+                .child(tip_pill(
+                    "gallery-tip-top",
+                    "Top",
+                    arrow_glyph("gallery-tip-arrow-up", Compass::Up, t.text_secondary),
+                    Side::Top,
+                ))
+                .child(blank_cell()),
+        )
+        .child(
+            row()
+                .key("tips-row-mid")
+                .gap(12.0)
+                .child(tip_pill(
+                    "gallery-tip-left",
+                    "Left",
+                    arrow_glyph("gallery-tip-arrow-left", Compass::Left, t.text_secondary),
+                    Side::Left,
+                ))
+                .child(blank_cell())
+                .child(tip_pill(
+                    "gallery-tip-right",
+                    "Right",
+                    arrow_glyph("gallery-tip-arrow-right", Compass::Right, t.text_secondary),
+                    Side::Right,
+                )),
+        )
+        .child(
+            row()
+                .key("tips-row-bottom")
+                .gap(12.0)
+                .child(blank_cell())
+                .child(tip_pill(
+                    "gallery-tip-bottom",
+                    "Bottom",
+                    arrow_glyph("gallery-tip-arrow-down", Compass::Down, t.text_secondary),
+                    Side::Bottom,
+                ))
+                .child(blank_cell()),
+        );
+    let tips_demo = col()
+        .key("tips-demo")
+        .gap(12.0)
+        .items_center()
+        .child(
+            text("Hover the compass")
+                .key("tips-prompt")
+                .font(type_::BODY)
+                .color(t.text_secondary),
+        )
+        .child(tips_grid)
+        .child(
+            text("Hover or focus. Press Esc to dismiss.")
+                .key("tips-caption")
+                .font(TIP_TEXT)
+                .color(t.text_secondary),
+        );
+
     col().w_full().h_full().fill(t.bg).child(
         col()
             .w_full()
@@ -2269,7 +2378,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(range_demo)
             .child(arc_demo)
             .child(scroll_demo)
-            .child(stepper_demo),
+            .child(stepper_demo)
+            .child(tips_demo),
     )
 }
 
@@ -2421,6 +2531,13 @@ fn main() {
                 s.notif_open = true;
                 s.chip_open = true;
             }),
+            ("tooltip-open", |s: &mut State| {
+                // beUI's placements preview with the top label pinned open:
+                // the surface rides 8 pt above the Top pill, its arrow poking
+                // 5 pt past the surface's bottom edge, and the store holds no
+                // hover (the pin shows it without one).
+                s.tip_pinned = true;
+            }),
             ("reduced-motion", |s: &mut State| {
                 set_reduced_motion(s, true)
             }),
@@ -2435,4 +2552,60 @@ fn main() {
         ],
         ..AppSpec::new("beUI Gallery", (640.0, 920.0), State::default, view)
     });
+}
+
+/// beUI's preview pill copy (`text-xs font-medium` — 12/500 on the 16 px line).
+const TIP_PILL_TEXT: TextStyle = TextStyle {
+    size: 12.0,
+    weight: 500.0,
+    line_height: 16.0,
+    tracking: 0.0,
+    ..type_::BODY
+};
+/// beUI's tooltip surface copy (the same ramp the component's content rides;
+/// the gallery mirrors the surface's `text-xs`).
+const TIP_TEXT: TextStyle = TIP_PILL_TEXT;
+
+/// The compass the preview's arrow glyphs point to.
+#[derive(Clone, Copy)]
+enum Compass {
+    Up,
+    Right,
+    Down,
+    Left,
+}
+
+/// beUI's preview arrow (`ArrowUp` … `ArrowLeft` at `size-3.5`), rebuilt from
+/// a stem and a chevron head so it never depends on font glyphs — built
+/// pointing up and turned about its own centre for the rest.
+fn arrow_glyph(key: &str, dir: Compass, color: Color) -> El {
+    // A 14 × 14 box: the head's two arms pivot at their centres, the stem
+    // drops from under the notch.
+    let arm = |k: String, x: f32, rad: f32| {
+        el().key(k)
+            .absolute(x, 3.4)
+            .size(5.6, 1.6)
+            .radius(0.8)
+            .fill(color)
+            .rotate(rad)
+    };
+    let up = el()
+        .key(format!("{key}.up"))
+        .size(14.0, 14.0)
+        .child(arm(format!("{key}.l"), 1.6, -std::f32::consts::FRAC_PI_4))
+        .child(arm(format!("{key}.r"), 6.8, std::f32::consts::FRAC_PI_4))
+        .child(
+            el().key(format!("{key}.stem"))
+                .absolute(6.2, 5.4)
+                .size(1.6, 6.0)
+                .radius(0.8)
+                .fill(color),
+        );
+    let turned = match dir {
+        Compass::Up => up,
+        Compass::Right => up.rotate(std::f32::consts::FRAC_PI_2),
+        Compass::Down => up.rotate(std::f32::consts::PI),
+        Compass::Left => up.rotate(3.0 * std::f32::consts::FRAC_PI_2),
+    };
+    el().key(key).size(14.0, 14.0).child(turned)
 }
